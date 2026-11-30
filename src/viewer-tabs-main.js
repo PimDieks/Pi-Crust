@@ -303,6 +303,7 @@ function create(deps) {
 		pickTab = null;
 		if (deps.breakMode === "tabs-pick") return; // selftest only: the deliberate break (a switch leaves the pick running)
 		const wc = wcOf(t);
+		require("./picker").cancelFigmaPick(); // a pick on a Figma file lives in main, not in the page
 		if (wc && !wc.isDestroyed()) await wc.executeJavaScript("window.__piPickCancel && window.__piPickCancel()", true).catch(() => {});
 	}
 

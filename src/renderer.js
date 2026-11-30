@@ -247,7 +247,7 @@ async function pickElement() {
 			switchTab("browser");
 			await new Promise((r) => setTimeout(r, 150));
 		}
-		const r = await crust.browser.pick(window.crustDesign?.pickOpts());
+		const r = await crust.browser.pick({ ...window.crustDesign?.pickOpts(), figma: true }); // figma: on a Figma file this pick reads the selected layer
 		if (r.error) return toast(`Pick failed: ${r.error}`, "error");
 		if (!r.items?.length) return;
 		addPicks(r.items);

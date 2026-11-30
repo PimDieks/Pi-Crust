@@ -267,6 +267,7 @@ contextBridge.exposeInMainWorld("crust", {
 		bounds: () => ipcRenderer.invoke("selftest:bounds"),
 		focusEmulation: (on) => ipcRenderer.invoke("selftest:focusEmulation", on),
 		viewerTabs: (op) => ipcRenderer.invoke("viewertabs:selftest", op), // selftest only: the main side answers only in a selftest run
+		figmaPick: (op) => ipcRenderer.invoke("figmapick:selftest", op), // selftest only
 		viewerReload: (op) => ipcRenderer.invoke("viewerreload:selftest", op), // selftest only
 		viewerAgent: (op) => ipcRenderer.invoke("vieweragent:selftest", op), // selftest only: the main side answers only in a selftest run
 		viewerOpen: (op) => ipcRenderer.invoke("vieweropen:selftest", op), // selftest only: the main side answers only in a selftest run

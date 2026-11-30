@@ -39,7 +39,7 @@
 				switchTab("browser");
 				await new Promise((r) => setTimeout(r, 150));
 			}
-			const r = await crust.browser.pick(D.pickOpts());
+			const r = await crust.browser.pick({ ...D.pickOpts(), tweak: true }); // tweak: a Figma file gets its own error
 			if (r.error) return toast(`Pick failed: ${r.error}`, "error");
 			if (!r.raw?.length) return;
 			await openFor(r.raw[0], r.items[0]);

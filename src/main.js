@@ -1694,6 +1694,7 @@ app.whenReady().then(() => {
 	// pi-project:// on its own session only (never persist:devbrowser): the handler, the request guard, no permissions, no downloads, no popups.
 	projectProtocol.register({ session: electronSession, app, getRoot: () => (SELFTEST && projectRootOverride) || REPO, selftest: SELFTEST, breakMode: process.env.PI_CRUST_SELFTEST_VIEWER_BREAK || "", onRequest: (d) => viewerTabs.requestSeen(d) });
 	if (SELFTEST) require("./viewer-tabs-selftest-main").register({ ipcMain, viewerTabs, session: electronSession, setRoot: (r) => (projectRootOverride = r), ctxView: () => ctx.browserView, getWin: () => win, devUrl: DEV_URL, userData: () => app.getPath("userData") });
+	if (SELFTEST) require("./figma-pick-selftest-main").register({ ipcMain, viewerTabs, session: electronSession });
 	if (SELFTEST) require("./viewer-reload-selftest-main").register({ ipcMain, viewerTabs, setRoot: (r) => (projectRootOverride = r), getWin: () => win, breakMode: process.env.PI_CRUST_SELFTEST_VIEWER_BREAK || "" });
 	if (SELFTEST) require("./viewer-agent-selftest-main").register({ ipcMain, viewerTabs, getWin: () => win, getRoot: () => (SELFTEST && projectRootOverride) || REPO, breakMode: process.env.PI_CRUST_SELFTEST_VIEWER_BREAK || "" });
 	if (SELFTEST) require("./viewer-open-selftest-main").register({ ipcMain, viewerTabs, setRoot: (r) => (projectRootOverride = r), getWin: () => win, ctxView: () => ctx.browserView, breakMode: process.env.PI_CRUST_SELFTEST_VIEWER_BREAK || "" });

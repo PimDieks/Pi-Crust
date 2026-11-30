@@ -240,12 +240,17 @@ function format(el, i, total, repo, shot) {
 // opts.colors: { okBg, okText, warnBg, warnText } for the token chips (the UI passes theme tokens).
 async function togglePick(view, repo, opts = {}) {
 	const wc = view.webContents;
+	const figma = require("./figma-web").figmaWebSelection(wc.getURL());
+	if (picking && require("./figma-pick").cancelFigmaPick()) return { cancelled: true, toggled: true };
 	if (picking) {
 		await wc.executeJavaScript("window.__piPickCancel && window.__piPickCancel()", true).catch(() => {});
 		return { cancelled: true, toggled: true };
 	}
+	// A Figma file has no DOM to pick from: only the main 🎯 (opts.figma) reads the selected layer; Tweak and Compare get an error.
+	if (figma && !opts.figma) return { error: opts.tweak ? "Tweak works on web pages, not on a Figma file." : "This needs an element on a web page; a Figma file has none. Use the 🎯 pick to add a layer." };
 	picking = true;
 	try {
+		if (figma) return await require("./figma-pick").pickFigmaWeb(wc);
 		wc.focus();
 		let json;
 		try {
@@ -285,4 +290,4 @@ async function togglePick(view, repo, opts = {}) {
 	}
 }
 
-module.exports = { togglePick, PICKER, tokenLine, format, toRepoPath };
+module.exports = { cancelFigmaPick: () => require("./figma-pick").cancelFigmaPick(), togglePick, PICKER, tokenLine, format, toRepoPath };

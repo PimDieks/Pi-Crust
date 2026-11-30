@@ -165,4 +165,4 @@ function parseFigmaUrl(text) {
 	return { key: m[1], name: name || m[1] };
 }
 
-module.exports = { parseDefs, parseDesignContext, buildBlock, parseFigmaUrl, figmaUrl };
+module.exports = { parseDefs, parseDesignContext, buildBlock, parseFigmaUrl, figmaUrl, attr };
