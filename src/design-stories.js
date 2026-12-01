@@ -20,7 +20,8 @@
 	let work = null; // { story, base, files } while a story is open in the Viewer tab
 	let browserUrl = ""; // the ACTIVE Viewer tab's URL (browser:state); the story bar shows while that tab shows the open story
 	let fsTimer = 0;
-	const thumbs = new Map(); // `${url}|${id}` -> data URL
+	const THUMBS_MAX = 100;
+	const thumbs = new Map(); // `${url}|${id}` -> data URL, an LRU of THUMBS_MAX
 	const filesCache = new Map(); // same key -> Promise of storybook:resolve
 	const jobs = new Map(); // same key -> Promise
 	let observer = null;
@@ -71,14 +72,22 @@
 	function thumbOf(story, base = info?.url) {
 		const url = base;
 		const key = `${url}|${story.id}`;
-		if (thumbs.has(key)) return Promise.resolve(thumbs.get(key));
+		if (thumbs.has(key)) {
+			const src = thumbs.get(key);
+			thumbs.delete(key); // move to the newest end (LRU)
+			thumbs.set(key, src);
+			return Promise.resolve(src);
+		}
 		if (!jobs.has(key)) {
 			const g = gen;
 			const p = (async () => {
 				const release = captureFn ? () => {} : await slot(); // the self-test's generated thumbnails don't wait for real captures
 				try {
 					const src = await (captureFn || realCapture)(url, story);
-					if (src && g === gen) thumbs.set(key, src);
+					if (src && g === gen) {
+						thumbs.set(key, src);
+						while (thumbs.size > THUMBS_MAX) thumbs.delete(thumbs.keys().next().value);
+					}
 					return src;
 				} finally {
 					release();

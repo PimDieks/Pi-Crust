@@ -126,7 +126,7 @@ function register(ctx, deps = {}) {
 		const child = spawn(process.execPath, args, { cwd: source.dir, env: { ...ctx.env, ELECTRON_RUN_AS_NODE: "1" }, windowsHide: true });
 		let out = "";
 		const onData = (d) => {
-			out += d;
+			out = (out + d).slice(-20000); // only the tail is read (progress lines, the MARK error, APP=/INSTALLER=)
 			const steps = String(out).match(/\[pi-crust update\] [^\r\n]+/g);
 			if (steps) set({ state: "updating", step: steps[steps.length - 1].replace("[pi-crust update] ", "") });
 		};

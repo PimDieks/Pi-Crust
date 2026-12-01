@@ -233,7 +233,10 @@ function startAgent(chatId, sessionFile, hint = {}, wt = null, agentId = undefin
 				chats.delete(chatId);
 			} else if (info.kind === "error") {
 				// notInstalled: the program wasn't found (not a vanished folder, which gives the same ENOENT): the UI says "Pi isn't installed yet" and offers setup.
-				if (sink.isCurrent(p)) send("pi:exit", { chatId, error: info.error, errorCode: info.errorCode, notInstalled: info.errorCode === "ENOENT" && fs.existsSync(cwd || REPO) });
+				if (sink.isCurrent(p)) {
+					send("pi:exit", { chatId, error: info.error, errorCode: info.errorCode, notInstalled: info.errorCode === "ENOENT" && fs.existsSync(cwd || REPO) });
+					chats.delete(chatId); // the UI keeps the tab and offers a restart, like after a normal exit
+				}
 			} else {
 				if (!sink.isCurrent(p)) return; // a replaced process
 				send("pi:exit", { chatId, code: info.code, signal: info.signal });
@@ -288,9 +291,11 @@ function newChatId() {
 function killAllChats() {
 	const old = [...chats.values()];
 	chats.clear();
+	answeredUi.clear();
 	claudeApprovals.closeAll();
 	for (const c of old) {
 		held.clear(c.id);
+		viewerAgent.chatClosed(c.id);
 		c.agent.stop(c.handle);
 	}
 }
@@ -420,6 +425,8 @@ ipcMain.handle("pi:closeChat", async (_e, chatId) => {
 	openList = openList.filter((e) => e.id !== chatId);
 	saveOpenChats();
 	held.clear(chatId);
+	answeredUi.delete(chatId);
+	viewerAgent.chatClosed(chatId);
 	setupWaiting.delete(chatId);
 	claudeApprovals.closeChat(chatId);
 	const c = chats.get(chatId);

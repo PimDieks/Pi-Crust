@@ -1330,6 +1330,7 @@ function handleRecord(r) {
 			if (r.isError) t.d.open = true;
 			updateToolGroup(t.d);
 			emitCrust("tool:end", chat, { toolName: r.toolName, toolCallId: r.toolCallId, args: r.args, result: r.result, isError: !!r.isError, history: false });
+			t.args = null; // the full arguments (file contents) are not needed once the card is done; the tool:end listeners got them above
 			return;
 		}
 		case "auto_retry_start":

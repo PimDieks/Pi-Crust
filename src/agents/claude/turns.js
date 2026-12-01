@@ -123,4 +123,4 @@ function createStores({ fs, dir }) {
 
 const forkTitle = (parentTitle) => `Fork of ${normText(parentTitle) || "chat"}`.slice(0, TITLE_MAX);
 
-module.exports = { cutTurns, turnsFromRows, forkMessages, plan, createStores, forkTitle, cleanTurn, normText, SAFE_ID };
+module.exports = { cutTurns, turnsFromRows, forkMessages, plan, createStores, forkTitle, cleanTurn, normText, SAFE_ID, TEXT_MAX };

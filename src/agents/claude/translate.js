@@ -89,15 +89,27 @@ function createTranslator(opts = {}) {
 	const early = []; // tool results that arrived before their assistant message closed
 	const taskTool = new Map(); // task_id -> Agent tool_use id (a background subagent ends at its task_notification)
 
+	const SUB_PARTIAL_MAX = 20;
 	const sub = (id) => {
 		if (!subs.has(id)) subs.set(id, { agent: undefined, task: undefined, messages: [], turns: 0 });
 		return subs.get(id);
 	};
 	const subDetails = (id, done, isError) => {
 		const s = sub(id);
+		// A partial update carries only the newest messages (+ the full tool-call count); the final one carries all of them.
+		const all = s.messages;
+		const msgs = done || all.length <= SUB_PARTIAL_MAX ? all.slice() : all.slice(-SUB_PARTIAL_MAX);
+		const result = { agent: s.agent, task: s.task, exitCode: done ? (isError ? 1 : 0) : -1, stopReason: done ? "stop" : "toolUse", usage: { turns: s.turns }, messages: msgs };
+		if (msgs.length < all.length) {
+			// Cut: the card still shows how many tool calls the subagent made so far.
+			let toolCalls = 0;
+			for (const m of all) if (m.role === "assistant") for (const c of m.content || []) if (c.type === "toolCall") toolCalls++;
+			result.toolCalls = toolCalls;
+			result.totalMessages = all.length;
+		}
 		return {
 			mode: "single",
-			results: [{ agent: s.agent, task: s.task, exitCode: done ? (isError ? 1 : 0) : -1, stopReason: done ? "stop" : "toolUse", usage: { turns: s.turns }, messages: s.messages.slice() }],
+			results: [result],
 		};
 	};
 	const endRetry = (out, success, finalError) => {
@@ -287,7 +299,11 @@ function createTranslator(opts = {}) {
 			isError,
 			durationMs: Math.max(0, now() - t.startedAt),
 		};
-		if (t.name === "Agent") rec.result.details = subDetails(b.tool_use_id, true, isError);
+		if (t.name === "Agent") {
+			rec.result.details = subDetails(b.tool_use_id, true, isError);
+			subs.delete(b.tool_use_id);
+			for (const [k, v] of [...taskTool]) if (v === b.tool_use_id) taskTool.delete(k);
+		}
 		const meta = Array.isArray(m.tool_result_meta) ? m.tool_result_meta.find((x) => isObj(x) && x.id === b.tool_use_id) : null;
 		if (meta && meta.permission_decision && meta.permission_decision.decision === "reject") rec.denied = true;
 		out.push(rec);
@@ -317,7 +333,11 @@ function createTranslator(opts = {}) {
 				isError: true,
 				durationMs: Math.max(0, now() - t.startedAt),
 			};
-			if (t.name === "Agent") rec.result.details = subDetails(id, true, true);
+			if (t.name === "Agent") {
+				rec.result.details = subDetails(id, true, true);
+				subs.delete(id);
+				for (const [k, v] of [...taskTool]) if (v === id) taskTool.delete(k);
+			}
 			out.push(rec);
 		}
 		const end = { type: "agent_end", messages: [] };
@@ -374,6 +394,7 @@ function createTranslator(opts = {}) {
 				const text = typeof m.summary === "string" ? m.summary : "";
 				const rec = { type: "tool_execution_end", toolCallId: id, toolName: "subagent", args: t.args, result: { content: text ? [{ type: "text", text }] : [] }, isError, durationMs: Math.max(0, now() - t.startedAt) };
 				rec.result.details = subDetails(id, true, isError);
+				subs.delete(id);
 				out.push(rec);
 				break;
 			}

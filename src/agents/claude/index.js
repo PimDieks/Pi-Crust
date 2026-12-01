@@ -703,7 +703,7 @@ function createClaudeAdapter(deps = {}) {
 			const images = Array.isArray(record.images) ? record.images.filter((im) => im && im.data).map((im) => ({ data: im.data, mimeType: im.mimeType || "image/png" })) : [];
 			const uuid = cfg.uuid();
 			if (!h.input.push(userMessage(record, uuid))) return false;
-			h.turns.push({ uuid, text, at: cfg.now(), assistantUuid: null });
+			h.turns.push({ uuid, text: text.slice(0, turnsLib.TEXT_MAX), at: cfg.now(), assistantUuid: null });
 			persist(h);
 			emit(h, h.translator.userMessage({ text, images, uuid }));
 			if (record.id !== undefined) h.sink.record(h, { type: "response", id: record.id, command: "prompt", success: true });

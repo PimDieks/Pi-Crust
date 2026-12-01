@@ -260,6 +260,13 @@ function register(ctx) {
 			return;
 		}
 		if (!channel.startsWith("pi:")) return;
+		// Remote is off: no phones, no sharing to judge. Keep the hub's state (it is what a later start shows); skip the rest per record.
+		// Chats closed meanwhile are dropped from the hub by the sync() in startImpl.
+		if (!running) {
+			hub.apply(channel, p);
+			if (channel !== "pi:record") sync(); // rare lifecycle events: drop closed chats so the hub doesn't keep them
+			return;
+		}
 		const open = sync();
 		// Late events of a chat that was closed on the desktop.
 		if (typeof p?.chatId !== "string" || !open.some((c) => c.id === p.chatId)) return;
@@ -618,6 +625,7 @@ function register(ctx) {
 			}
 			server = s;
 			running = true;
+			sync(); // chats closed while Remote was off (onTap did not look)
 			updateBlocker();
 			syncTimer = setInterval(() => {
 				if (server?.connectedDevices().length) sync();

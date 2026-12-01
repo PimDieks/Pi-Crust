@@ -73,7 +73,7 @@
 	// --- Copy on assistant messages ----------------------------------------------------------
 	const COPY_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="5.5" y="5.5" width="7" height="7" rx="1.5"/><path d="M10.5 5.5v-1a1.5 1.5 0 0 0-1.5-1.5H4.5A1.5 1.5 0 0 0 3 4.5V9a1.5 1.5 0 0 0 1.5 1.5h1"/></svg>';
 	const CHECK_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.5l3 3 6-7"/></svg>';
-	const blocksOf = new WeakMap(); // turn root -> text block elements, in order
+	const blocksOf = new WeakMap(); // text block element -> its raw markdown
 
 	onCrust("assistant:turn", (c, root) => {
 		const bar = el("div", "turn-actions");
@@ -85,7 +85,7 @@
 		b.addEventListener("click", async () => {
 			const live = view === c ? current : c.current;
 			const cur = live?.root === root ? live : null;
-			const raw = cur ? [...cur.blocks.values()].filter((x) => x.kind === "text").map((x) => x.raw) : root._rawTexts || [];
+			const raw = cur ? [...cur.blocks.values()].filter((x) => x.kind === "text").map((x) => x.raw) : [...root.querySelectorAll(":scope > .msg.assistant")].map((n) => blocksOf.get(n) ?? n.textContent);
 			try {
 				await crust.clipboard.write(raw.join("\n\n").trim());
 			} catch (e) {
@@ -103,9 +103,7 @@
 	onCrust("text:final", (c, blockEl, raw) => {
 		const root = blockEl.parentElement;
 		if (!root?._bar) return;
-		(root._rawTexts ||= []);
 		blocksOf.set(blockEl, raw);
-		root._rawTexts = [...root.querySelectorAll(":scope > .msg.assistant")].map((n) => blocksOf.get(n) ?? n.textContent);
 		root._bar.hidden = false;
 		root.append(root._bar);
 	});

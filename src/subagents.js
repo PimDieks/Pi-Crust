@@ -61,6 +61,7 @@ function renderSubagents(t, details, finished) {
 		const head = el("div", "sub-head");
 		const turns = r.usage?.turns ? ` · ${r.usage.turns} turn${r.usage.turns === 1 ? "" : "s"}` : "";
 		const steps = subagentSteps(r.messages);
+		const nSteps = r.toolCalls ?? steps.length; // a partial update carries only the newest messages plus the full count
 		const model = (r.model || "").replace(/^github-copilot\//, "");
 		if (single) {
 			// The card summary already shows the agent, task, status dot, tool-call count and clock.
@@ -85,7 +86,7 @@ function renderSubagents(t, details, finished) {
 				el("span", `dot`),
 				el("span", "agent", `${r.step ? `${r.step}. ` : ""}${r.agent}`),
 				modelEl,
-				el("span", "state", `${running ? "running" : ok ? "done" : "failed"} · ${Duration.plural(steps.length, "tool call")}${turns}`),
+				el("span", "state", `${running ? "running" : ok ? "done" : "failed"} · ${Duration.plural(nSteps, "tool call")}${turns}`),
 				clk,
 			);
 			head.firstChild.style.background = running ? "var(--accent)" : ok ? "var(--ok)" : "var(--err)";
@@ -97,7 +98,7 @@ function renderSubagents(t, details, finished) {
 			line.append(el("b", "", TOOL_LABEL[s.name] || s.name), ` ${s.arg}`);
 			box.append(line);
 		}
-		if (steps.length > 4) box.insertBefore(el("div", "sub-step", `… ${steps.length - 4} earlier tool calls`), box.children[stepsAt]);
+		if (nSteps > 4) box.insertBefore(el("div", "sub-step", `… ${nSteps - 4} earlier tool calls`), box.children[stepsAt]);
 		const final = subagentFinal(r.messages);
 		if (final && (!running || finished)) {
 			const out = el("div", "sub-out msg assistant");
@@ -112,6 +113,6 @@ function renderSubagents(t, details, finished) {
 	t.subBox.replaceChildren(...blocks);
 	scroll();
 	const total = results.length;
-	if (!finished) return (t.meta.textContent = prog.label || Duration.plural(states.length ? subagentSteps(results[0].messages).length : 0, "tool call"));
+	if (!finished) return (t.meta.textContent = prog.label || Duration.plural(states.length ? (results[0].toolCalls ?? subagentSteps(results[0].messages).length) : 0, "tool call"));
 	return failed ? `${failed} failed of ${total}` : `${total} agent${total === 1 ? "" : "s"}`;
 }

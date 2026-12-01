@@ -293,6 +293,8 @@
 		cards.delete(chat.id);
 	}
 
+	onCrust("chat:closed", (chat) => removeCard(chat)); // a closed chat keeps no card (nor its timer or surfaces)
+
 	// Every surface draws again from the new state. A step whose look did not change keeps its nodes (a typed key stays in its field).
 	function refreshAll() {
 		for (const sf of surfaces) {

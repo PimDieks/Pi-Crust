@@ -106,7 +106,10 @@ class Client {
 	fail(msg) {
 		if (this.dead) return;
 		this.dead = msg;
-		for (const p of this.pending.values()) p.reject(new Error(msg));
+		for (const p of this.pending.values()) {
+			clearTimeout(p.timer);
+			p.reject(new Error(msg));
+		}
 		this.pending.clear();
 	}
 	onData(s) {
