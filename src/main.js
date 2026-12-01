@@ -1683,6 +1683,7 @@ require("./health-main").register(ctx);
 require("./health-install").register(ctx);
 require("./init-git-main").register(ctx);
 require("./remote-main").register(ctx);
+require("./memory-guard-main").register(ctx);
 require("./update-main").register(ctx);
 require("./mendix-main").register(ctx);
 piAgent.onAppStart(ctx);

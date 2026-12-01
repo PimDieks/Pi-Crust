@@ -15,6 +15,7 @@
 const { spawn } = require("node:child_process");
 const path = require("node:path");
 const { killTree } = require("../../kill-tree");
+const memguard = require("../../memory-guard-main"); // exclude(pid): the guard never stops the agent itself
 const { parseKeepList } = require("../../secret-env");
 
 const IS_WIN = process.platform === "win32";
@@ -74,6 +75,9 @@ function start(opts, sink) {
 	// Windows: no process groups, and detached would open a console window.
 	const proc = spawn(cmd, cmdArgs, { cwd: opts.cwd, env: childEnv(opts.env, opts.settings), stdio: ["pipe", "pipe", "pipe"], detached: !IS_WIN, windowsHide: true });
 	const current = () => sink.isCurrent(proc);
+	if (proc.pid) memguard.exclude(proc.pid);
+	proc.once("exit", () => memguard.unexclude(proc.pid));
+	proc.once("error", () => memguard.unexclude(proc.pid));
 	let ready = false;
 	const started = Date.now();
 	const probe = setInterval(() => {

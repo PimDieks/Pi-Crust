@@ -871,6 +871,8 @@ html.theme-changing, html.theme-changing *, html.theme-changing *::before, html.
 
 /* ===== WP1: notifications toast action, message copy, find in chat, thinking select ===== */
 .toast .toast-action { margin-top: var(--space-xs); display: flex; }
+.toast-actions { display: flex; gap: var(--space-xs); margin-top: var(--space-xs); }
+.toast-actions .toast-action { margin-top: 0; }
 .toast:has(.toast-action) { display: flex; flex-direction: column; align-items: flex-start; }
 /* Hover actions under an assistant turn (like .code-actions: muted, revealed on hover/focus) */
 .assistant-turn { position: relative; }

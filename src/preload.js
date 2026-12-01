@@ -245,6 +245,17 @@ contextBridge.exposeInMainWorld("crust", {
 		onOpen: on("onboarding:open"), // from the Help menu: "setup" | "first-task"
 		onInstallProgress: on("health:install-progress"), // { kind: start | step | line... | done | fail | end, id, text }
 	},
+	memguard: {
+		onAlert: on("memguard:alert"), // { id, name, command, pid, rssBytes, totalBytes, procCount, orphaned, background } or { self: true, rssBytes } (info, no Stop)
+		stop: (id) => ipcRenderer.invoke("memguard:stop", id),
+		ignore: (id) => ipcRenderer.invoke("memguard:ignore", id),
+		onStuck: on("memguard:stuck"), // { id, name, command }: a background job still alive 5 s after SIGTERM
+		forceQuit: (id) => ipcRenderer.invoke("memguard:forceQuit", id),
+		selftestSpawn: (immediate) => ipcRenderer.invoke("memguard:selftestSpawn", !!immediate), // selftest only
+		selftestSample: () => ipcRenderer.invoke("memguard:selftestSample"),
+		selftestAlive: (pid) => ipcRenderer.invoke("memguard:selftestAlive", pid),
+		selftestKill: (pid) => ipcRenderer.invoke("memguard:selftestKill", pid),
+	},
 	remote: {
 		status: () => ipcRenderer.invoke("remote:status"),
 		setEnabled: (on) => ipcRenderer.invoke("remote:setEnabled", on),

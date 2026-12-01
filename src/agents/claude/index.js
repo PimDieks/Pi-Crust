@@ -452,6 +452,12 @@ function createClaudeAdapter(deps = {}) {
 								const child = require("node:child_process").spawn(so.command, so.args, { cwd: so.cwd, env: so.env, stdio: ["pipe", "pipe", "ignore"], windowsHide: true, signal: so.signal });
 								handle.child = child;
 								handle.pid = child.pid;
+								if (child.pid) {
+									require("../../memory-guard-main").exclude(child.pid); // the guard never stops the engine itself
+									const drop = () => require("../../memory-guard-main").unexclude(child.pid);
+									child.once("exit", drop);
+									child.once("error", drop);
+								}
 								return child;
 							},
 						};

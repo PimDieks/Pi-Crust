@@ -803,19 +803,25 @@ function notReadyToast() {
 }
 
 // `action` ({ label, onClick }) adds a small button to the toast.
-function toast(message, type = "info", action) {
+// action: one { label, onClick } or a list of them (shown in one row); ms: how long it stays (default 5 s, 15 s with an action).
+function toast(message, type = "info", action, ms) {
 	const t = el("div", `toast ${type}`, message);
 	if (action) {
-		const b = el("button", "btn tertiary toast-action", action.label);
-		b.type = "button";
-		b.onclick = () => {
-			t.remove();
-			action.onClick();
-		};
-		t.append(b);
+		const list = [].concat(action);
+		const row = list.length > 1 ? el("div", "toast-actions") : t;
+		for (const a of list) {
+			const b = el("button", "btn tertiary toast-action", a.label);
+			b.type = "button";
+			b.onclick = () => {
+				t.remove();
+				a.onClick();
+			};
+			row.append(b);
+		}
+		if (row !== t) t.append(row);
 	}
 	$("#toasts").append(t);
-	setTimeout(() => t.remove(), type === "error" ? 9000 : action ? 15000 : 5000);
+	setTimeout(() => t.remove(), ms || (type === "error" ? 9000 : action ? 15000 : 5000));
 }
 
 // Notifications (#toasts) float on the right, over the chat, just above the composer (and above Pi's questions, the
