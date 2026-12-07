@@ -868,7 +868,14 @@ function renderUser(message, history = false) {
 	if (blocks.length || images.length) {
 		const row = el("div", "pick-pills");
 		for (const b of blocks) row.append(pickPill(b));
-		images.forEach((img, i) => row.append(pickPill({ ...img, name: `image ${i + 1}` })));
+		// PDF pages come after the plain images (submit), in the order of the <pdf-file> blocks
+		const pdfPages = blocks.filter((b) => b.startsWith("<pdf-file")).flatMap((b) => {
+			const { label } = pickInfo(b);
+			const n = Number((b.match(/^<pdf-file[^>]*\bpage-images="(\d+)"/) || [])[1] || 0);
+			return Array.from({ length: n }, (_, i) => `${label} p${i + 1}`);
+		});
+		const plain = Math.max(0, images.length - pdfPages.length);
+		images.forEach((img, i) => row.append(pickPill({ ...img, name: i < plain ? `image ${i + 1}` : pdfPages[i - plain] })));
 		node.append(row);
 	}
 	if (rest) node.append(document.createTextNode(rest));
@@ -1867,7 +1874,9 @@ const history = JSON.parse(localStorage.getItem("history") || "[]");
 let historyIndex = history.length;
 
 // --- picked elements: pills above the composer, and in sent user messages ---------------
-const PICK_RE = /<(browser-element|code-selection|figma-node|storybook-story|figma-component)\b[^>]*>[\s\S]*?<\/\1>/g;
+const PICK_RE = /<(browser-element|code-selection|figma-node|storybook-story|figma-component|pdf-file)\b[^>]*>[\s\S]*?<\/\1>/g;
+const PDF_ICON =
+	'<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"><path d="M4 1.5h5.5L13 5v9.5H4z"/><path d="M9.5 1.5V5H13"/></g><text x="8.5" y="12.5" font-size="4.2" font-weight="700" text-anchor="middle" fill="currentColor" font-family="sans-serif">PDF</text></svg>';
 const CODE_ICON =
 	'<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M5.5 4.5L2 8l3.5 3.5M10.5 4.5L14 8l-3.5 3.5" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
@@ -1889,6 +1898,17 @@ function splitPicks(text) {
 
 // A short label ("button “Save”", "Save.tsx:12-20"), a tooltip and an icon from a pill block.
 function pickInfo(block) {
+	if (block.startsWith("<pdf-file")) {
+		const attr = (k) => (block.match(new RegExp(`^<pdf-file[^>]*\\b${k}="([^"]*)"`)) || [])[1] || "";
+		const unesc = (s) => s.replace(/&lt;/g, "<").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+		const pages = attr("pages");
+		const shown = attr("page-images");
+		return {
+			label: unesc(attr("name")) || "PDF",
+			title: [unesc(attr("path")), pages && `${pages} page${pages === "1" ? "" : "s"}${shown ? `, ${shown} sent as images` : ""}`].filter(Boolean).join("\n"),
+			icon: PDF_ICON,
+		};
+	}
 	if (block.startsWith("<code-selection")) {
 		const attr = (k) => (block.match(new RegExp(`^<code-selection[^>]*\\b${k}="([^"]*)"`)) || [])[1] || "";
 		const file = attr("path");
@@ -1930,6 +1950,21 @@ function pickPill(item, onRemove) {
 		const icon = el("span", "pp-icon");
 		icon.innerHTML = info.icon;
 		pill.append(icon, el("span", "pp-label", label));
+	} else if (item.type === "pdf") {
+		const info = pickInfo(item.block);
+		label = info.label;
+		pill.classList.add("pdf");
+		pill.title = info.title;
+		const icon = el("span", "pp-icon");
+		icon.innerHTML = info.icon;
+		pill.append(icon, el("span", "pp-label", label));
+		const first = item.images[0];
+		if (first) {
+			pill.title += "\nClick to preview the first page";
+			pill.addEventListener("click", (e) => {
+				if (!e.target.closest(".pp-remove")) previewImage(`data:${first.mimeType};base64,${first.data}`, label);
+			});
+		}
 	} else {
 		label = item.name || "image";
 		const src = `data:${item.mimeType};base64,${item.data}`;
@@ -2043,9 +2078,90 @@ async function fileToImage(file) {
 	return { type: "image", mimeType, data, name: file.name || `pasted-image.${mimeType.split("/")[1]}` };
 }
 
+// --- attached PDFs: the text (pdf.js) goes in a <pdf-file> block, the first pages as JPEG images --------
+const PDF_MAX_PAGE_IMAGES = 20; // pages after this are sent as text only
+const PDF_PAGE_SIDE = 1600; // px; longest side of a page image
+const PDF_MAX_TEXT = 200_000; // characters of text; the rest is cut off (the path is in the block)
+const PDFJS = "../node_modules/pdfjs-dist/build/";
+const isPdf = (file) => file.type === "application/pdf" || /\.pdf$/i.test(file.name || "");
+let pdfjsLoad = null;
+function loadPdfjs() {
+	pdfjsLoad ||= import(`${PDFJS}pdf.min.mjs`).then((lib) => {
+		lib.GlobalWorkerOptions.workerSrc = new URL(`${PDFJS}pdf.worker.min.mjs`, location.href).href;
+		return lib;
+	});
+	pdfjsLoad.catch(() => (pdfjsLoad = null));
+	return pdfjsLoad;
+}
+const escAttr = (s) => String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+
+async function fileToPdf(file) {
+	const lib = await loadPdfjs();
+	const base = new URL("../node_modules/pdfjs-dist/", location.href).href;
+	const doc = await lib.getDocument({
+		data: new Uint8Array(await file.arrayBuffer()),
+		cMapUrl: `${base}cmaps/`,
+		cMapPacked: true,
+		standardFontDataUrl: `${base}standard_fonts/`,
+		wasmUrl: `${base}wasm/`,
+		isEvalSupported: false,
+	}).promise.catch((e) => {
+		throw new Error(e?.name === "PasswordException" ? "this PDF is password-protected" : "couldn't read this PDF");
+	});
+	const input = state.model?.input;
+	const canSee = !(Array.isArray(input) && !input.includes("image")); // a model without image input gets the text only
+	try {
+		const pages = [];
+		const images = [];
+		let length = 0;
+		for (let n = 1; n <= doc.numPages; n++) {
+			const page = await doc.getPage(n);
+			if (length < PDF_MAX_TEXT) {
+				const tc = await page.getTextContent();
+				const text = tc.items.map((it) => (it.str || "") + (it.hasEOL ? "\n" : "")).join("").replace(/[ \t]+\n/g, "\n").trim();
+				pages.push(`--- page ${n} ---\n${text || "(no text on this page)"}`);
+				length += text.length;
+			}
+			if (canSee && n <= PDF_MAX_PAGE_IMAGES) {
+				const v1 = page.getViewport({ scale: 1 });
+				const vp = page.getViewport({ scale: Math.min(3, PDF_PAGE_SIDE / Math.max(v1.width, v1.height)) });
+				const canvas = document.createElement("canvas");
+				canvas.width = Math.round(vp.width);
+				canvas.height = Math.round(vp.height);
+				const ctx = canvas.getContext("2d");
+				ctx.fillStyle = "#fff"; // JPEG has no transparency
+				ctx.fillRect(0, 0, canvas.width, canvas.height);
+				await page.render({ canvasContext: ctx, canvas, viewport: vp }).promise;
+				const [, mimeType, data] = canvas.toDataURL("image/jpeg", 0.85).match(/^data:([^;]+);base64,(.*)$/);
+				images.push({ type: "image", mimeType, data });
+			}
+			page.cleanup();
+		}
+		let text = pages.join("\n\n");
+		const cut = text.length > PDF_MAX_TEXT;
+		if (cut) text = text.slice(0, PDF_MAX_TEXT);
+		text = text.replace(/<\/pdf-file/gi, "<\\/pdf-file"); // the text can't close the block
+		const name = file.name || "document.pdf";
+		const path = crust.browser.pathOf?.(file) || "";
+		const note = [
+			images.length ? `Pages 1-${images.length} are attached as images, in order.` : "",
+			doc.numPages > images.length ? `Pages ${images.length + 1}-${doc.numPages} are text only.` : "",
+			cut ? `The text was cut off after ${PDF_MAX_TEXT} characters${path ? "; read the file for the rest" : ""}.` : "",
+		]
+			.filter(Boolean)
+			.join(" ");
+		const block = `<pdf-file name="${escAttr(name)}"${path ? ` path="${escAttr(path)}"` : ""} pages="${doc.numPages}" page-images="${images.length}">\n${note}\n\n${text}\n</pdf-file>`;
+		return { type: "pdf", name, block, images };
+	} finally {
+		doc.destroy();
+	}
+}
+
 async function addImages(files) {
-	const list = [...files].filter((f) => f.type.startsWith("image/") || isSvg(f));
-	if (!list.length || !active) return false;
+	const all = [...files];
+	const pdfs = all.filter(isPdf);
+	const list = all.filter((f) => !isPdf(f) && (f.type.startsWith("image/") || isSvg(f)));
+	if ((!list.length && !pdfs.length) || !active) return false;
 	const chat = active;
 	for (const f of list) {
 		try {
@@ -2054,9 +2170,17 @@ async function addImages(files) {
 			toast(e.message || String(e), "error");
 		}
 	}
+	for (const f of pdfs) {
+		try {
+			chat.picks.push(await fileToPdf(f));
+		} catch (e) {
+			toast(`${f.name || "PDF"}: ${e?.message || e}`, "error");
+		}
+		if (chat === active) renderPicks();
+	}
 	if (chat === active) renderPicks();
 	const input = state.model?.input;
-	if (Array.isArray(input) && !input.includes("image")) toast(`${state.model.name || state.model.id} can't read images; pick another model.`, "warning");
+	if (list.length && Array.isArray(input) && !input.includes("image")) toast(`${state.model.name || state.model.id} can't read images; pick another model.`, "warning");
 	$("#input").focus();
 	return true;
 }
@@ -2077,6 +2201,38 @@ selftestSteps.push(async () => {
 	const want = "image/png icon.png 512x512 | 2000x500 | bad rejected";
 	console.error(`SELFTEST svg-attach: ${got} -> ${got === want ? "OK" : `MISMATCH (want ${want})`}`);
 }, "svg-attach");
+
+// A two-page PDF made here (offsets computed) -> text of both pages, two page images, the pill label.
+selftestSteps.push(async () => {
+	const page = (t) => `BT /F1 24 Tf 72 720 Td (${t}) Tj ET`;
+	const objs = [
+		"<< /Type /Catalog /Pages 2 0 R >>",
+		"<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 6 0 R >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 7 0 R >>",
+		"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+		...[page("Hello crust"), page("Second page")].map((s) => `<< /Length ${s.length} >>\nstream\n${s}\nendstream`),
+	];
+	let pdf = "%PDF-1.4\n";
+	const offs = objs.map((o, i) => {
+		const at = pdf.length;
+		pdf += `${i + 1} 0 obj\n${o}\nendobj\n`;
+		return at;
+	});
+	const xref = pdf.length;
+	pdf += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${offs.map((o) => `${String(o).padStart(10, "0")} 00000 n \n`).join("")}trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+	let got;
+	try {
+		const p = await fileToPdf(new File([pdf], "test.pdf", { type: "application/pdf" }));
+		const text = ["Hello crust", "Second page", "--- page 2 ---"].every((t) => p.block.includes(t));
+		const inRe = (p.block.match(PICK_RE) || []).length;
+		got = `text ${text} | images ${p.images.length} ${p.images[0]?.mimeType} | label ${pickInfo(p.block).label} | block ${inRe}`;
+	} catch (e) {
+		got = `error ${e?.message || e}`;
+	}
+	const want = "text true | images 2 image/jpeg | label test.pdf | block 1";
+	console.error(`SELFTEST pdf-attach: ${got} -> ${got === want ? "OK" : `MISMATCH (want ${want})`}`);
+}, "pdf-attach");
 
 function previewImage(src, name) {
 	const back = el("div", "image-preview");
@@ -2109,20 +2265,20 @@ $("#input").addEventListener("paste", (e) => {
 		crust.figma.setFileFromText(pasted).then((f) => f && toast(`Figma file set to ${f.name}`));
 	}
 	const files = [...(e.clipboardData?.files || [])];
-	if (files.some((f) => f.type.startsWith("image/"))) {
+	if (files.some((f) => f.type.startsWith("image/") || isPdf(f))) {
 		e.preventDefault();
 		addImages(files);
 	}
 });
-// Dropping a file anywhere must not navigate the window; on the composer it attaches images.
+// Dropping a file anywhere must not navigate the window; anywhere on the chat pane it attaches images and PDFs (the message box lights up).
 for (const t of ["dragover", "drop"]) document.addEventListener(t, (e) => e.preventDefault());
-$("#composer").addEventListener("dragover", (e) => {
+$("#chat-pane").addEventListener("dragover", (e) => {
 	if ([...e.dataTransfer.types].includes("Files")) $("#composer").classList.add("dropping");
 });
-$("#composer").addEventListener("dragleave", (e) => {
-	if (!$("#composer").contains(e.relatedTarget)) $("#composer").classList.remove("dropping");
+$("#chat-pane").addEventListener("dragleave", (e) => {
+	if (!$("#chat-pane").contains(e.relatedTarget)) $("#composer").classList.remove("dropping");
 });
-$("#composer").addEventListener("drop", (e) => {
+$("#chat-pane").addEventListener("drop", (e) => {
 	$("#composer").classList.remove("dropping");
 	addImages(e.dataTransfer.files);
 });
@@ -2141,8 +2297,10 @@ async function submit({ steer = false } = {}) {
 	// toast of their own (nothing floats above the message box at rest).
 	if (window.claudeSetupUi?.gateReason(active)) return;
 	if (!state.ready) return notReadyToast();
-	const blocks = picks.filter((p) => typeof p === "string");
-	const images = picks.filter((p) => typeof p !== "string").map(({ type, data, mimeType }) => ({ type, data, mimeType }));
+	const pdfs = picks.filter((p) => p?.type === "pdf");
+	const blocks = [...picks.filter((p) => typeof p === "string"), ...pdfs.map((p) => p.block)];
+	// plain images first, then the PDF pages in order: renderUser labels them from the blocks' page-images
+	const images = [...picks.filter((p) => p?.type === "image"), ...pdfs.flatMap((p) => p.images)].map(({ type, data, mimeType }) => ({ type, data, mimeType }));
 	const text = blocks.length ? `${blocks.join("\n\n")}\n\n${typed}`.trim() : typed;
 	input.value = "";
 	const sentPicks = picks.splice(0);
