@@ -787,7 +787,7 @@ const viewerTabs = require("./viewer-tabs-main").create({
 });
 viewerTabs.register(ipcMain);
 // The Download button and the Save dialog for downloads a Viewer page starts (the project sessions get the same handler below).
-const viewerDownloads = require("./viewer-download-main").create({ app, dialog, shell, getWin: () => win, send: (ch, p) => send(ch, p), getRoot: () => (SELFTEST && projectRootOverride) || REPO, viewerTabs, selftest: SELFTEST });
+const viewerDownloads = require("./viewer-download-main").create({ app, dialog, shell, clipboard, ClipboardItem: require("electron").ClipboardItem, getWin: () => win, send: (ch, p) => send(ch, p), getRoot: () => (SELFTEST && projectRootOverride) || REPO, viewerTabs, selftest: SELFTEST });
 viewerDownloads.register(ipcMain);
 // Opening a project file in the Viewer: address-bar suggestions, and the one door for the tree menu, the Editor button and a dropped file.
 require("./viewer-open-main").register({

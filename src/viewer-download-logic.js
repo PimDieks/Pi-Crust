@@ -24,7 +24,17 @@ function defaultName(nameOrPath, fallback = "download") {
 	return last;
 }
 
+// `<title>-screenshot-YYYY-MM-DD-HHMMSS.png` (local time); the title is cut to 60 characters and made safe like any save name.
+function screenshotName(title, date = new Date()) {
+	const p = (n) => String(n).padStart(2, "0");
+	const stamp = `${date.getFullYear()}-${p(date.getMonth() + 1)}-${p(date.getDate())}-${p(date.getHours())}${p(date.getMinutes())}${p(date.getSeconds())}`;
+	let base = String(title == null ? "" : title).replace(/\.[A-Za-z0-9]{1,5}$/, "").split(/[\\/]/).pop();
+	base = defaultName(base, "screenshot").slice(0, 60).replace(/[. ]+$/, "");
+	if (!base || base === "screenshot") return `screenshot-${stamp}.png`;
+	return defaultName(`${base}-screenshot-${stamp}.png`);
+}
+
 // The Download button is for a file of the project, whatever its kind (a page too); it is not for a web address.
 const canDownload = (tab) => !!tab && typeof tab.session === "string" && tab.session.startsWith("project:") && !tab.error;
 
-module.exports = { parseRange, defaultName, canDownload };
+module.exports = { parseRange, defaultName, screenshotName, canDownload };

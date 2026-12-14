@@ -150,6 +150,7 @@ contextBridge.exposeInMainWorld("crust", {
 		forceState: (opts) => ipcRenderer.invoke("browser:forceState", opts),
 		imageZoom: (mode) => ipcRenderer.invoke("browser:imageZoom", mode),
 		download: () => ipcRenderer.invoke("viewer:download"), // save a copy of the active project file (Save dialog) -> { ok, name, path } | { ok: false, cancelled } | { ok: false, message }
+		screenshot: (opts) => ipcRenderer.invoke("viewer:screenshot", opts), // PNG of the active tab: Save dialog, or { copy: true } to the clipboard -> { ok, path } | { ok, copied } | { ok: false, cancelled|message }
 		showInFolder: (p) => ipcRenderer.invoke("viewer:showInFolder", p), // only a path that was just saved
 		onDownloaded: on("viewer:downloaded"), // a page's download finished: { ok, name, path } | { ok: false, name, message }
 		onTabLeft: on("browser:tabLeft"),

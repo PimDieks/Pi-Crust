@@ -724,7 +724,7 @@ function create(deps) {
 	// The active tab, for the features: its address, kind and session.
 	const activeInfo = () => {
 		const t = activeTab();
-		return t ? { id: t.id, address: t.address, kind: t.kind, session: t.session, error: !!t.error, broken: K.brokenOf(t.error) } : null;
+		return t ? { id: t.id, title: t.title || "", address: t.address, kind: t.kind, session: t.session, error: !!t.error, broken: K.brokenOf(t.error) } : null;
 	};
 	// How to open an offscreen window on an address with the session that address belongs to (a web address: the web session; an address
 	// of the open project: that project's own session). null when the Viewer would not open it.

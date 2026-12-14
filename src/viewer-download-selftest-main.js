@@ -39,6 +39,11 @@ function register({ ipcMain, viewerDownloads, setRoot, viewerTabs }) {
 			const dir = viewerDownloads.testDir();
 			return (dir ? fs.readdirSync(dir) : []).map((n) => ({ name: n, size: fs.statSync(path.join(dir, n)).size }));
 		}
+		if (op === "png") { // signature and size (IHDR) of a file the screenshot step saved
+			const dir = viewerDownloads.testDir();
+			const b = fs.readFileSync(path.join(dir, name));
+			return { bytes: b.length, sig: b.subarray(0, 8).toString("hex"), w: b.readUInt32BE(16), h: b.readUInt32BE(20) };
+		}
 		if (op === "size") return { size: fs.statSync(path.join(tmp, name)).size };
 		if (op === "cleanup") {
 			open(null);

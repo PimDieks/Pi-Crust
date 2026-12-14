@@ -147,6 +147,7 @@ function actions() {
 		a("Viewer: close page", isMac ? "⌥⌘W" : "⌘W", () => (switchTab("browser"), window.crustViewerRow?.close(window.crustViewerRow.state().activeId))),
 		a("Viewer: previous page", "⌥⌘←", () => (switchTab("browser"), window.crustViewerRow?.step(-1))),
 		a("Viewer: next page", "⌥⌘→", () => (switchTab("browser"), window.crustViewerRow?.step(1))),
+		a("Viewer: take screenshot", "", () => window.crustViewerScreenshot?.take()),
 		a("Viewer: reload", "", () => crust.browser.action("reload")),
 		a("Viewer: open in system browser", "", () => crust.browser.action("external")),
 		a("Viewer: DevTools", "", () => crust.browser.action("devtools")),

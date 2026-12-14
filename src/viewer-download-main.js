@@ -11,7 +11,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { pipeline } = require("node:stream/promises");
-const { defaultName, canDownload } = require("./viewer-download-logic");
+const { defaultName, canDownload, screenshotName } = require("./viewer-download-logic");
 
 function create(deps) {
 	const files = deps.files || require("./project-files");
@@ -84,6 +84,35 @@ function create(deps) {
 		} catch { return false; }
 	}
 
+	// The Screenshot button: the visible area of the active tab as a PNG at device pixel ratio, saved through the Save dialog
+	// (or, with `copy`, put on the clipboard). The tab is on screen when the button is, so capturePage works; offscreen-draw is for hidden views.
+	async function screenshotActive({ copy = false } = {}) {
+		const info = deps.viewerTabs.activeInfo();
+		const wc = deps.viewerTabs.activeWc();
+		if (!info || !wc || wc.isDestroyed() || info.error || !info.address) return { ok: false, message: "There is nothing to capture in this tab." };
+		let img;
+		try { img = await wc.capturePage(); } catch (e) { return { ok: false, message: `Could not take the screenshot: ${e && e.message ? e.message : e}` }; }
+		if (!img || img.isEmpty()) return { ok: false, message: "Could not take the screenshot: the page is not drawn yet." };
+		if (copy) {
+			try { await deps.clipboard.write([new deps.ClipboardItem({ "image/png": new Blob([img.toPNG()], { type: "image/png" }) })]); } catch (e) { return { ok: false, message: `Could not copy the screenshot: ${e && e.message ? e.message : e}` }; }
+			return { ok: true, copied: true };
+		}
+		const name = screenshotName(info.title || path.basename(String(info.address).split(/[?#]/)[0]));
+		let dest;
+		if (deps.selftest) dest = testPath(name);
+		else {
+			const r = await deps.dialog.showSaveDialog(deps.getWin(), { title: "Save screenshot", defaultPath: path.join(downloadsFolder(), name), filters: [{ name: "PNG image", extensions: ["png"] }] });
+			if (r.canceled || !r.filePath) return { ok: false, cancelled: true };
+			dest = r.filePath;
+		}
+		try {
+			await fs.promises.writeFile(dest, img.toPNG());
+			return finish(path.basename(dest), dest);
+		} catch (e) {
+			return { ok: false, message: `Could not save the screenshot: ${e && e.message ? e.message : e}` };
+		}
+	}
+
 	function onPageDownload(e, item, wc) {
 		// Only the page of the active Viewer tab, and one download at a time.
 		if (!wc || !deps.viewerTabs.ownsWc(wc) || wc !== deps.viewerTabs.activeWc() || pending) return void e.preventDefault();
@@ -106,6 +135,7 @@ function create(deps) {
 
 	function register(ipcMain) {
 		ipcMain.handle("viewer:download", () => saveActive());
+		ipcMain.handle("viewer:screenshot", (_e, opts) => screenshotActive(opts));
 		ipcMain.handle("viewer:showInFolder", (_e, p) => {
 			if (typeof p !== "string" || !saved.has(p)) return false;
 			if (!deps.selftest) deps.shell.showItemInFolder(p);

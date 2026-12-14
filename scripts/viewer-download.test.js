@@ -53,3 +53,13 @@ test("serve answers 206 for a range of a video", async () => {
 	assert.strictEqual((await pp.serve(new Request(url), dir, pf, true)).headers.get("content-type"), "video/mp4");
 	fs.rmSync(dir, { recursive: true, force: true });
 });
+test("screenshotName", () => {
+	const d = new Date(2024, 0, 5, 9, 7, 3);
+	assert.strictEqual(L.screenshotName("My page", d), "My page-screenshot-2024-01-05-090703.png");
+	assert.strictEqual(L.screenshotName("pic.png", d), "pic-screenshot-2024-01-05-090703.png");
+	assert.strictEqual(L.screenshotName("a/b: c?", d), "b_ c_-screenshot-2024-01-05-090703.png");
+	assert.strictEqual(L.screenshotName("", d), "screenshot-2024-01-05-090703.png");
+	assert.strictEqual(L.screenshotName("...", d), "screenshot-2024-01-05-090703.png");
+	assert.ok(L.screenshotName("x".repeat(300), d).length < 100);
+	assert.match(L.screenshotName("CON", d), /^_CON-screenshot-/);
+});
