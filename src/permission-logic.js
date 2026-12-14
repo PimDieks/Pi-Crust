@@ -717,7 +717,7 @@ function decideShow(args) {
 }
 
 // The agents a subagent call names, from its input (single: agent/cwd; parallel: tasks; chain: chain), with the folder each one will run in
-// (relative to the chat's folder). -> { lines, outside }. `outside`: some folder is not inside the chat's project (or cannot be judged).
+// (relative to the chat's folder). -> { lines, outside }. No lines when it names none (e.g. the Claude Agent's own Agent/Task tool). `outside`: some folder is not inside the chat's project (or cannot be judged).
 function subagentWho(input, cwd, pathOpts) {
 	const items = [];
 	if (input && typeof input === "object") {
@@ -737,7 +737,6 @@ function subagentWho(input, cwd, pathOpts) {
 		lines.push(`... and ${items.length - 6} more`);
 		for (const it of items.slice(6)) if (!checkPath(typeof it.cwd === "string" && it.cwd !== "" ? it.cwd : ".", cwd, { ...pathOpts, projectRoot: undefined }).inside) outside = true;
 	}
-	if (!items.length) lines.push("Agent  (none named)");
 	return { lines, outside };
 }
 
