@@ -578,7 +578,17 @@ function makeChat(id, opts = {}) {
 const chatLabel = (c) => (c.name || c.label || "New chat").slice(0, 40);
 const anyWorking = () => [...chats.values()].some((c) => c.state.streaming);
 
+// The window title: the chat's name, else the project's folder name.
+function windowTitle(c) {
+	return c && c.name ? `Pi Crust — ${c.name}` : info.repo ? `Pi Crust — ${baseName(info.repo)}` : "Pi Crust";
+}
+
 function renderTabs() {
+	const ed = window.chatRename?.editing();
+	if (ed) {
+		if (new Set(chats.values()).has(ed)) return; // keep the rename input alive
+		window.chatRename.cancel();
+	}
 	const strip = $("#chat-tabs");
 	strip.replaceChildren(
 		...[...chats.values()].map((c) => {
@@ -609,13 +619,15 @@ ${c.agent.label} chat`;
 			}
 			t.append(el("span", "ct-label", chatLabel(c)));
 			const base = t.title;
+			const hint = "\nDouble-click to rename"; // always the last line
+			t.title = base + hint;
 			if (busy && c.turn && !c.turn.ended) {
 				const time = el("span", "ct-time");
 				time.hidden = c === active; // the active chat has the working indicator
 				startClock(time, c.turn.start, (n, txt) => {
 					n.textContent = txt;
 					const a = Duration.activityLabel(c.turn);
-					t.title = `${base}\nWorking for ${txt}${a ? ` · ${a}` : ""}`;
+					t.title = `${base}\nWorking for ${txt}${a ? ` · ${a}` : ""}${hint}`;
 				});
 				t.append(time);
 			}
@@ -668,7 +680,7 @@ function activate(c) {
 	renderStatus();
 	window.renderContextMeter?.();
 	renderTabs();
-	document.title = c.name ? `Pi Crust — ${c.name}` : info.repo ? `Pi Crust — ${baseName(info.repo)}` : "Pi Crust";
+	document.title = windowTitle(c);
 	try {
 		if (rootChanged) loadChanges(); // Changes follow the chat's worktree
 		else renderChanges(); // the "files this chat changed" filter
@@ -1377,7 +1389,7 @@ function handleRecord(r) {
 			return;
 		case "session_info_changed":
 			chat.name = r.name || "";
-			if (chat === active) document.title = r.name ? `Pi Crust — ${r.name}` : "Pi Crust";
+			if (chat === active) document.title = windowTitle(chat);
 			renderTabs();
 			return;
 	}

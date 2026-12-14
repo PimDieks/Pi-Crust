@@ -321,6 +321,7 @@ select option { background: var(--panel-2); color: var(--text); }
 .chat-tab { display: flex; align-items: center; gap: 6px; max-width: 170px; min-width: 70px; flex: 0 1 auto; height: var(--control-h); padding: 0 4px 0 var(--space-sm); border-radius: var(--radius-full); color: var(--muted); cursor: pointer; white-space: nowrap; font-size: var(--fs-sm); font-weight: 500; }
 .chat-tab:hover { color: var(--text); background: var(--hover); }
 .chat-tab[aria-selected="true"] { color: var(--text); background: var(--selected); }
+.chat-tab .ct-rename { flex: 1; min-width: 90px; width: 100%; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--accent, currentColor); border-radius: var(--radius-sm, 4px); padding: 0 4px; outline: none; }
 .chat-tab .ct-label { overflow: hidden; text-overflow: ellipsis; flex: 1; }
 .chat-tab .ct-state { flex: none; width: 10px; text-align: center; font-size: var(--fs-xs); }
 .chat-tab.busy .ct-state { color: var(--accent); animation: spin 1.6s linear infinite; display: inline-block; }

@@ -124,6 +124,7 @@ function actions() {
 		a("Switch repo…", "⌘O", openRepoPicker),
 		a("New chat", "⌘N", () => newChat()),
 		a("Earlier chats", "⌘J", openHistory),
+		a("Rename chat", "", () => window.chatRename?.start()),
 		...visibleTabs().map((t) => a(`Go to ${t[0].toUpperCase()}${t.slice(1)}`, tabShortcut(t), () => switchTab(t))),
 		...VIEW_ORDER.map((v, i) => a(`View: ${VIEWS[v].label}`, `⌃⌘${i + 1}`, () => setView(v))),
 		a("Terminal: start the dev server", "npm run dev", () => runInTerminal("npm run dev")),
