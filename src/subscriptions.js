@@ -135,7 +135,7 @@
 		} else {
 			flow.state = state;
 			if (state.kind === "opening" && state.url) flow.url = state.url;
-			flow.draft = "";
+			flow.draft = state.kind === "prompt" && state.value ? state.value : "";
 			flow.focus = state.kind === "prompt";
 		}
 		// The code is already on the clipboard (main copies it); show the panel even if the popover was closed.
@@ -212,10 +212,12 @@
 				input.setAttribute("aria-label", st.message);
 				input.value = flow.draft;
 				input.oninput = () => (flow.draft = input.value);
+				// Some questions take a blank answer (GitHub Enterprise: blank = github.com).
+				const submit = () => (input.value.trim() || st.allowEmpty) && submitPrompt(input.value.trim());
 				input.onkeydown = (e) => {
-					if (e.key === "Enter" && input.value.trim()) submitPrompt(input.value.trim());
+					if (e.key === "Enter") submit();
 				};
-				box.append(input, promptButtons(() => input.value.trim() && submitPrompt(input.value.trim())));
+				box.append(input, promptButtons(submit));
 				if (flow.focus) setTimeout(() => input.focus(), 0);
 			}
 			flow.focus = false;

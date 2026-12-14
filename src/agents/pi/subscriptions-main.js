@@ -38,7 +38,8 @@ function frameJsonl(rest, chunk) {
 }
 
 // Prompts we can answer ourselves so the user has nothing to type: the sign-in method (browser flow, which is the
-// default of Pi's own dialog) and GitHub Enterprise (blank = github.com). Returns a string or null (ask the user).
+// default of Pi's own dialog). The GitHub Enterprise question is always asked, so a GHE account can be chosen (blank =
+// github.com). Returns a string or null (ask the user).
 function autoAnswer(providerId, prompt) {
 	if (!prompt) return null;
 	if (prompt.type === "select") {
@@ -47,8 +48,17 @@ function autoAnswer(providerId, prompt) {
 		if (browser) return browser.id;
 		return /login method/i.test(prompt.message || "") && opts.length ? opts[0].id : null;
 	}
-	if (prompt.type === "text" && providerId === "github-copilot" && /enterprise/i.test(prompt.message || "")) return "";
 	return null;
+}
+
+// The GitHub Enterprise domain of the current Copilot login in auth.json ("" for github.com or none), to prefill the question.
+function copilotEnterpriseDomain(file) {
+	try {
+		const url = (readJson(file) || {})["github-copilot"]?.enterpriseUrl;
+		return typeof url === "string" ? url : "";
+	} catch {
+		return "";
+	}
 }
 
 const isWebUrl = (u) => typeof u === "string" && /^https?:\/\//i.test(u);
@@ -59,7 +69,7 @@ function uiState(msg) {
 	if (!msg || typeof msg !== "object") return null;
 	if (msg.type === "prompt" && msg.prompt) {
 		const p = msg.prompt;
-		return { kind: "prompt", id: msg.id, type: p.type, message: String(p.message || ""), placeholder: p.placeholder || "", options: (p.options || []).map((o) => ({ id: o.id, label: o.label, description: o.description || "" })) };
+		return { kind: "prompt", id: msg.id, type: p.type, message: String(p.message || ""), placeholder: p.placeholder || "", allowEmpty: p.type === "text" && /\bblank\b/i.test(p.message || ""), options: (p.options || []).map((o) => ({ id: o.id, label: o.label, description: o.description || "" })) };
 	}
 	if (msg.type === "cancel-prompt") return { kind: "cancel-prompt", id: msg.id };
 	if (msg.type !== "event" || !msg.event) return null;
@@ -435,6 +445,7 @@ function register(ctx) {
 						}
 					}
 					const state = uiState(msg);
+					if (state?.kind === "prompt" && sub.id === "github-copilot" && /enterprise/i.test(state.message)) state.value = copilotEnterpriseDomain(path.join(dir(), "auth.json"));
 					if (state) {
 						// Closing the window only hides it: bring it back when the user has to act.
 						if (state.kind === "prompt" || state.kind === "device") {
