@@ -18,6 +18,8 @@ export interface AgentConfig {
 	description: string;
 	tools?: string[];
 	model?: string;
+	/** cheap | standard | strong: used to pick a model when `model` is not set (see subagent-tiers.js). */
+	tier?: "cheap" | "standard" | "strong";
 	systemPrompt: string;
 	source: "bundled" | "user" | "project";
 	filePath: string;
@@ -41,6 +43,7 @@ type AgentFrontmatter = {
 	description?: unknown;
 	tools?: unknown;
 	model?: unknown;
+	tier?: unknown;
 };
 
 /**
@@ -101,6 +104,7 @@ function loadAgentsFromDir(dir: string, source: "bundled" | "user" | "project"):
 			description: frontmatter.description,
 			tools: parseToolList(frontmatter.tools),
 			model: typeof frontmatter.model === "string" ? frontmatter.model : undefined,
+			tier: frontmatter.tier === "cheap" || frontmatter.tier === "standard" || frontmatter.tier === "strong" ? frontmatter.tier : undefined,
 			systemPrompt: body,
 			source,
 			filePath,

@@ -41,6 +41,8 @@ import { Type } from "typebox";
 import { type AgentConfig, type AgentScope, discoverAgents } from "./agents.ts";
 // @ts-ignore plain CommonJS module
 import * as subPerms from "../../subagent-permissions.js";
+// @ts-ignore plain CommonJS module
+import * as tiers from "../../subagent-tiers.js";
 
 // The permission extension every child loads (it enforces the parent's mode there), and the object permission-modes.ts publishes in this process.
 const PERMISSION_EXTENSION = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "permission-modes.ts");
@@ -324,6 +326,23 @@ type OnUpdateCallback = (partial: AgentToolResult<SubagentDetails>) => void;
 interface DispatchDefaults {
 	model?: string;
 	thinkingLevel?: ThinkingLevel;
+	/** The model for an agent's tier (same provider as the chat), or undefined = the chat's model. */
+	tierModel?: (agent: AgentConfig) => string | undefined;
+}
+
+/** Model an agent runs on: its own `model:`, else its tier's model, else the chat's (undefined = no --model; the child uses its default). */
+function modelFor(agent: AgentConfig, ctx: { model?: { provider: string; id: string }; modelRegistry?: any }): string | undefined {
+	if (agent.model) return agent.model;
+	const current = ctx.model ? { provider: ctx.model.provider, id: ctx.model.id } : undefined;
+	let tierModel: string | undefined;
+	if (agent.tier && current) {
+		try {
+			tierModel = tiers.resolveTierModel(agent.tier, ctx.modelRegistry?.getAvailable?.() ?? [], current);
+		} catch {
+			tierModel = undefined;
+		}
+	}
+	return tierModel ?? (current ? `${current.provider}/${current.id}` : undefined);
 }
 
 interface ProcessOutcome {
@@ -400,8 +419,9 @@ async function runSingleAgent(
 	}
 
 	const args: string[] = ["--mode", "json", "-p", "--no-session"];
-	const inheritsDispatchConfig = !agent.model;
-	const model = agent.model ?? dispatchDefaults.model;
+	const tierModel = agent.model ? undefined : dispatchDefaults.tierModel?.(agent);
+	const inheritsDispatchConfig = !agent.model && !tierModel; // another model than the chat's: its thinking level does not carry over
+	const model = agent.model ?? tierModel ?? dispatchDefaults.model;
 	if (model) args.push("--model", model);
 	if (inheritsDispatchConfig && dispatchDefaults.thinkingLevel) {
 		args.push("--thinking", dispatchDefaults.thinkingLevel);
@@ -644,6 +664,18 @@ const SubagentParams = Type.Object({
 	cwd: Type.Optional(Type.String({ description: "Working directory for the agent process (single mode)" })),
 });
 
+/** Does the person's own system prompt file already talk about subagents? Then the bundled guidance is left out. */
+function userMentionsSubagent(): boolean {
+	for (const name of ["APPEND_SYSTEM.md", "SYSTEM.md"]) {
+		try {
+			if (/subagent/i.test(fs.readFileSync(path.join(getAgentDir(), name), "utf-8"))) return true;
+		} catch {
+			// not there
+		}
+	}
+	return false;
+}
+
 export default function (pi: ExtensionAPI) {
 	// Tells the permission extension (same process) that agents started from here follow the chat's mode.
 	(globalThis as any).__piCrustSubagentBundled = true;
@@ -655,8 +687,28 @@ export default function (pi: ExtensionAPI) {
 		if (details?.isError) return { isError: true };
 	});
 
+	// Tell the main model which agents exist (name, source, description, model), plus short delegation guidance that defers to the
+	// repo and the user. A system prompt section: Pi patches only what changed and keeps the cached prefix.
+	pi.on("before_agent_start", (event, ctx) => {
+		try {
+			const agents = discoverAgents(ctx.cwd, "both").agents.map((a) => ({
+				name: a.name,
+				source: a.source,
+				description: a.description,
+				model: modelFor(a, ctx as any) ?? "",
+			}));
+			const list = tiers.formatAgentsForPrompt(agents, 12);
+			if (!list) return;
+			const sections = ((event.systemPromptOptions as any).sections ??= {});
+			sections.subagents = [list, userMentionsSubagent() ? "" : tiers.GUIDANCE].filter(Boolean).join("\n\n");
+		} catch {
+			// no list is better than a broken turn
+		}
+	});
+
 	pi.registerTool({
 		name: "subagent",
+		promptSnippet: "Delegate a task to a specialized subagent (single, parallel or chain); see the subagents section for the agents",
 		label: "Subagent",
 		description: [
 			"Delegate tasks to specialized subagents with isolated context.",
@@ -694,6 +746,10 @@ export default function (pi: ExtensionAPI) {
 			const dispatchDefaults: DispatchDefaults = {
 				model: ctx.model ? `${ctx.model.provider}/${ctx.model.id}` : undefined,
 				thinkingLevel: ctx.thinkingLevel,
+				tierModel: (a) => {
+					const m = modelFor(a, ctx);
+					return m && m !== dispatchDefaults.model ? m : undefined;
+				},
 			};
 			const discovery = discoverAgents(ctx.cwd, agentScope);
 			const agents = discovery.agents;
