@@ -1683,6 +1683,7 @@ require("./worktree-main").register(ctx);
 require("./voice-main").register(ctx);
 require("./browser-tools-main").register(ctx);
 require("./subscriptions-main").register(ctx);
+require("./subagent-setting-main").register(ctx);
 require("./health-main").register(ctx);
 require("./health-install").register(ctx);
 require("./init-git-main").register(ctx);

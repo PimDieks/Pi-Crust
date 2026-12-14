@@ -13,10 +13,12 @@
 "use strict";
 
 const { spawn } = require("node:child_process");
+const fs = require("node:fs");
 const path = require("node:path");
 const { killTree } = require("../../kill-tree");
 const memguard = require("../../memory-guard-main"); // exclude(pid): the guard never stops the agent itself
 const { parseKeepList } = require("../../secret-env");
+const { subagentExtensionArgs } = require("./subagent-setting");
 
 const IS_WIN = process.platform === "win32";
 
@@ -62,6 +64,7 @@ function toolCheckIn(settings) {
 function childEnv(env, settings) {
 	const out = { ...env, PI_CRUST_TOOL_CHECKIN: String(toolCheckIn(settings)) };
 	delete out.PI_CRUST_ENV_KEEP;
+	for (const k of ["PI_CRUST_PERMISSION_MODE", "PI_CRUST_ASK_SOCKET", "PI_CRUST_ASK_TOKEN"]) delete out[k]; // only a subagent gets these, from its parent (subagent-permissions.js)
 	const keep = parseKeepList(settings && settings.commandEnvKeep);
 	if (keep.length) out.PI_CRUST_ENV_KEEP = JSON.stringify(keep);
 	return out;
@@ -69,7 +72,9 @@ function childEnv(env, settings) {
 
 // opts: { pi: { command, args }, cwd, env, settings, sessionRef? }. Returns the child process (the handle).
 function start(opts, sink) {
-	const args = ["--mode", "rpc", ...EXTENSIONS.flatMap((f) => ["-e", path.join(EXTENSION_DIR, f)])];
+	// The subagent tool is opt-in (settings.json subagents) and never replaces the person's own subagent extension.
+	const sub = subagentExtensionArgs({ settings: opts.settings, env: opts.env, cwd: opts.cwd, exists: fs.existsSync });
+	const args = ["--mode", "rpc", ...EXTENSIONS.flatMap((f) => ["-e", path.join(EXTENSION_DIR, f)]), ...sub.args];
 	if (opts.sessionRef) args.push("--session", opts.sessionRef);
 	const [cmd, cmdArgs] = [opts.pi.command, [...opts.pi.args, ...args]];
 	// Windows: no process groups, and detached would open a console window.

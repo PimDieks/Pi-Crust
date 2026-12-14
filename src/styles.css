@@ -736,6 +736,11 @@ select option { background: var(--panel-2); color: var(--text); }
 #ctx-panel .subs-pick:focus-visible { outline: 1px solid var(--accent); border-radius: var(--radius-xs); }
 #ctx-panel .subs-pick .check { color: var(--accent); }
 #ctx-panel .subs-row.selected .ctx-label { font-weight: 500; color: var(--text); }
+#ctx-panel .sa-row { display: flex; margin: 0 -6px; border-radius: var(--radius-xs); }
+#ctx-panel .sa-row:hover { background: var(--hover); }
+#ctx-panel .sa-pick { flex: 1; min-width: 0; display: grid; grid-template-columns: 8px 1fr; align-items: center; gap: 8px; padding: 4px 6px; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+#ctx-panel .sa-pick:disabled { cursor: default; color: var(--text-secondary); }
+#ctx-panel .sa-pick:focus-visible { outline: 1px solid var(--accent); border-radius: var(--radius-xs); }
 #ctx-panel .subs-text { display: flex; flex-direction: column; min-width: 0; }
 #ctx-panel .subs-detail { color: var(--muted); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #ctx-panel .subs-dot { width: 8px; height: 8px; border-radius: var(--radius-full); border: 1px solid var(--muted); box-sizing: border-box; }

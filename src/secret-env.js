@@ -23,6 +23,7 @@ const nodePath = require("node:path");
 const SECRET_ENV_NAME = /(?:TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIALS|PRIVATE_KEY|ACCESS_KEY|API_KEY)$|_(?:TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIALS|PRIVATE_KEY|ACCESS_KEY|API_KEY)_|APIKEY|(?:^|_)(?:PAT|MYSQL_PWD)$|(?:^|_)(?:DATABASE_URL|REDIS_URL|MONGODB_URI|MONGODB_URL|MONGO_URL|AMQP_URL|WEBHOOK_URL|CONNECTION_STRING|DSN)$/i;
 const SECRET_ENV_NAME_MORE = /(?:^|_)(?:KEY$|(?:PASSPHRASE|COOKIE)(?:_|$))|_SK$|(?:^|_)AUTH(?:ORIZATION)?(?=_|$)(?!_SOCK$)/i;
 
+const ASK_CHANNEL = /^PI_CRUST_ASK_/i;
 const isSecretName = (name) => typeof name === "string" && (SECRET_ENV_NAME.test(name) || SECRET_ENV_NAME_MORE.test(name));
 
 // The keep list: an array of names, or one string with names separated by commas or line breaks (a name has no "=" and no NUL; spaces
@@ -49,7 +50,8 @@ function secretNames(env, { keep = [], caseInsensitive = defaultFold() } = {}) {
 	if (!env || typeof env !== "object") return [];
 	const fold = (s) => (caseInsensitive ? s.toLowerCase() : s);
 	const kept = new Set(parseKeepList(keep).map(fold));
-	return Object.keys(env).filter((k) => isSecretName(k) && !kept.has(fold(k)));
+	// The channel a subagent asks its parent over (PI_CRUST_ASK_SOCKET, _TOKEN) is always hidden from commands, whatever the keep list says.
+	return Object.keys(env).filter((k) => ASK_CHANNEL.test(k) || (isSecretName(k) && !kept.has(fold(k))));
 }
 
 // Which syntax a command tool speaks. The "powershell" tool is PowerShell. The "bash" tool runs Pi's shell: settings shellPath (global and

@@ -111,7 +111,7 @@ function renderContextPanel() {
 		document.body.append(panel);
 	}
 	const piOnly = window.agentUi?.can("extensions") === false; // Pi's subscriptions (logins, Ollama sync) are absent for an agent without extensions
-	const parts = [...(piOnly ? [] : window.crustSubs?.parts() || []), ...modelParts()];
+	const parts = [...(piOnly ? [] : window.crustSubs?.parts() || []), ...(piOnly ? [] : window.crustSubagents?.parts() || []), ...modelParts()];
 	if (d && d.window) parts.push(...contextParts(d));
 	if (cp) parts.push(...copilotParts(cp, true));
 	panel.replaceChildren(...parts);

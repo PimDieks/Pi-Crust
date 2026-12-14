@@ -14,6 +14,8 @@ import * as logic from "../permission-logic.js";
 import * as permGit from "../permission-git.js";
 // @ts-ignore plain CommonJS module
 import * as secretEnv from "../secret-env.js";
+// @ts-ignore plain CommonJS module
+import * as subPerms from "../subagent-permissions.js";
 
 type Block = { block: true; reason: string };
 
@@ -93,10 +95,25 @@ function keepList(): string[] {
 	}
 }
 
+// Inside a subagent (a child `pi` started by the bundled subagent extension, src/pi-extension/subagent) the parent hands over its mode and a
+// private socket in the environment. The child starts in exactly that mode (never from lastModeFile, never written back, /mode is refused), and
+// without a UI of its own it asks the parent chat over the socket. A bad mode value means Plan (the strictest), never a looser one.
+function childMode(): string | null {
+	const raw = process.env.PI_CRUST_PERMISSION_MODE;
+	if (raw === undefined) return null;
+	return logic.parseMode(raw) || "plan";
+}
+const CHILD_MODE = childMode();
+const ASK_SOCKET = process.env.PI_CRUST_ASK_SOCKET || "";
+const ASK_TOKEN = process.env.PI_CRUST_ASK_TOKEN || "";
+// In a subagent, "inside the project" means the project of the chat that started it (never the agent's own folder, which the model picks).
+// Missing or relative = "" = nothing is inside (every edit asks).
+const PROJECT_ROOT = CHILD_MODE ? (path.isAbsolute(process.env.PI_CRUST_PROJECT_ROOT || "") ? (process.env.PI_CRUST_PROJECT_ROOT as string) : "") : undefined;
+
 export default function (pi: ExtensionAPI) {
 	if (typeof (pi as any).on !== "function" || typeof (pi as any).registerCommand !== "function") return; // old Pi: stay inactive, the app shows why
 
-	let mode: string = logic.DEFAULT_MODE; // strict until session_start says otherwise
+	let mode: string = CHILD_MODE ?? logic.DEFAULT_MODE; // strict until session_start says otherwise
 	const grants = logic.createGrants();
 
 	// What git runs or loads for this project (permission-git.js), and which shell the bash tool uses. Read at session
@@ -109,7 +126,7 @@ export default function (pi: ExtensionAPI) {
 	function refresh(cwd: string) {
 		protectCwd = cwd;
 		try {
-			protect = permGit.readGitProtection(cwd);
+			protect = permGit.readGitProtection(PROJECT_ROOT !== undefined ? PROJECT_ROOT || "/nonexistent-pi-crust-root" : cwd);
 		} catch (e: any) {
 			protect = { ok: false, files: [], dirs: [], error: String((e && e.message) || e) };
 		}
@@ -132,10 +149,14 @@ export default function (pi: ExtensionAPI) {
 		}
 	};
 
+	// Listeners for mode changes (the subagent extension aborts running agents that started in a looser mode).
+	const modeListeners = new Set<(mode: string) => void>();
+
 	// Open approval dialogs. A mode change (or a new session) cancels them (they count as denied) and bumps the
 	// generation, so an answer that arrives late can neither allow a call nor leave a grant in the new mode.
 	let generation = 0;
 	const pending = new Set<AbortController>();
+	let lastCtx: any = null; // latest context with the UI, for questions that come from a subagent (see below)
 	function cancelPending() {
 		generation++;
 		for (const c of pending) {
@@ -149,11 +170,15 @@ export default function (pi: ExtensionAPI) {
 	}
 
 	pi.on("session_start", async (_event: any, ctx: any) => {
-		try {
-			const saved = logic.restoreMode(ctx.sessionManager.getBranch());
-			mode = saved ?? readLastMode();
-		} catch {
-			mode = logic.DEFAULT_MODE; // never Trusted when the state can't be read
+		lastCtx = ctx;
+		if (CHILD_MODE) mode = CHILD_MODE; // a subagent: the parent's mode, nothing else
+		else {
+			try {
+				const saved = logic.restoreMode(ctx.sessionManager.getBranch());
+				mode = saved ?? readLastMode();
+			} catch {
+				mode = logic.DEFAULT_MODE; // never Trusted when the state can't be read
+			}
 		}
 		cancelPending();
 		logic.clearGrants(grants);
@@ -162,10 +187,21 @@ export default function (pi: ExtensionAPI) {
 	});
 
 	// The status is only sent once at session start; a run start sends it again, so an app that missed or lost it shows the enforced mode again.
-	pi.on("agent_start", (_event: any, ctx: any) => show(ctx));
+	pi.on("agent_start", (_event: any, ctx: any) => {
+		lastCtx = ctx;
+		show(ctx);
+	});
 
 	function setMode(next: string, ctx: any) {
+		if (CHILD_MODE) return; // a subagent keeps the parent's mode for its whole life
 		mode = next;
+		for (const l of [...modeListeners]) {
+			try {
+				l(next);
+			} catch {
+				// a listener must not stop the mode change
+			}
+		}
 		cancelPending();
 		logic.clearGrants(grants); // "Allow for this chat" is forgotten when the mode changes
 		refresh(ctx.cwd);
@@ -174,7 +210,7 @@ export default function (pi: ExtensionAPI) {
 		} catch {
 			// the mode still applies to this process
 		}
-		writeLastMode(next);
+		writeLastMode(next); // (never reached in a subagent: setMode returns first)
 		show(ctx);
 		try {
 			ctx.ui.notify(`Permission mode: ${logic.MODE_LABELS[next]}`, "info");
@@ -190,6 +226,14 @@ export default function (pi: ExtensionAPI) {
 			return items.length ? items : null;
 		},
 		handler: async (args: string, ctx: any) => {
+			if (CHILD_MODE) {
+				try {
+					ctx.ui.notify("A subagent keeps the permission mode of the chat that started it.", "info");
+				} catch {
+					// cosmetic
+				}
+				return;
+			}
 			let next = logic.parseMode(args);
 			if (!next && !(args || "").trim() && ctx.hasUI) {
 				const labels: string[] = logic.MODE_IDS.map((id: string) => logic.MODE_LABELS[id]);
@@ -212,19 +256,23 @@ export default function (pi: ExtensionAPI) {
 	// "Allow for this chat" answer covers the calls queued behind it.
 	let queue: Promise<unknown> = Promise.resolve();
 
-	const judge = (event: any, ctx: any) => logic.decide({ mode, toolName: event.toolName, input: event.input, cwd: ctx.cwd, grants, protect: current(ctx), shell });
+	const judge = (event: any, ctx: any) => logic.decide({ mode, toolName: event.toolName, input: event.input, cwd: ctx.cwd, projectRoot: PROJECT_ROOT, grants, protect: current(ctx), shell, subagentChecked: !!(globalThis as any).__piCrustSubagentBundled });
 
 	async function review(event: any, ctx: any): Promise<Block | undefined> {
 		const d = judge(event, ctx);
 		if (d.action === "allow") return sealed(event, d, ctx);
 		if (d.action === "block") return { block: true, reason: d.reason };
-		if (!ctx.hasUI) return { block: true, reason: "This needs the user's approval, but there is no way to ask here. Nothing was run." };
+		// A subagent has no UI: its question goes to the parent chat over the socket. Any problem there is no answer = blocked.
+		const viaParent = !ctx.hasUI && !!CHILD_MODE && !!ASK_SOCKET && !!ASK_TOKEN;
+		if (!ctx.hasUI && !viaParent) return { block: true, reason: "This needs the user's approval, but there is no way to ask here. Nothing was run." };
 		const gen = generation;
 		const ctl = new AbortController();
 		pending.add(ctl);
 		let answer: unknown;
 		try {
-			answer = await ctx.ui.select(d.prompt.title, d.prompt.options, { signal: ctl.signal });
+			answer = viaParent
+				? await subPerms.askOverSocket({ socketPath: ASK_SOCKET, token: ASK_TOKEN, toolName: event.toolName, input: logic.decisionInput(event.toolName, event.input), options: d.prompt.options, signal: ctl.signal })
+				: await ctx.ui.select(d.prompt.title, d.prompt.options, { signal: ctl.signal });
 		} finally {
 			pending.delete(ctl);
 		}
@@ -278,7 +326,80 @@ export default function (pi: ExtensionAPI) {
 		return undefined;
 	}
 
+	// For the subagent extension in this same process (src/pi-extension/subagent/index.ts reads this):
+	//   mode()          the mode enforced right now (all four ids, Trusted included);
+	//   onModeChange()  calls back when the mode changes (returns the way to stop listening);
+	//   ask()           handles a subagent's approval question. The child sends only the tool name and the input fields a decision reads. THIS chat
+	//                   decides again with the child's mode (the one it was started in) and ITS OWN project root, then shows the question it built
+	//                   itself in this chat, one at a time with every other question. Resolves to { answer, options } (undefined = no answer = deny).
+	//                   It refuses (deny) while this chat's mode is stricter than the child's mode (Plan, for one). A mode change or new session
+	//                   withdraws open questions.
+	// "Allow for this chat": the subagent keeps the grant in its own process for its life. Only an outside-path grant ("path:..."), recomputed here
+	// from the structured input, is also remembered here. An exact-command grant is NOT copied (it does not say in which folder it was given),
+	// and neither is an "edits" grant (the child's own process holds it).
+	if (!CHILD_MODE) {
+		const published = {
+			mode: () => mode,
+			onModeChange: (cb: (mode: string) => void) => {
+				modeListeners.add(cb);
+				return () => modeListeners.delete(cb);
+			},
+			ask: (req: { agent: string; cwd: string; mode: string; toolName: string; input: any }, signal?: AbortSignal): Promise<{ answer: string; options: string[] } | undefined> => {
+				const run = queue.then(async () => {
+					const ctx = lastCtx;
+					if (!ctx || !ctx.hasUI || signal?.aborted) return undefined;
+					if (!logic.isMode(req.mode) || subPerms.modeRank(mode) < subPerms.modeRank(req.mode)) return undefined; // this chat is stricter now (Plan ...)
+					if (typeof req.cwd !== "string" || typeof req.toolName !== "string") return undefined;
+					const same = mode === req.mode; // grants belong to this chat's current mode
+					const d = logic.decide({ mode: req.mode, toolName: req.toolName, input: req.input, cwd: req.cwd, projectRoot: ctx.cwd, grants: same ? grants : logic.createGrants(), protect: current(ctx), shell, subagentChecked: !!(globalThis as any).__piCrustSubagentBundled });
+					if (d.action === "block") return undefined;
+					if (d.action === "allow") return { answer: logic.OPTIONS[0], options: [logic.OPTIONS[0]] }; // this chat would allow it: nothing to ask
+					const title = subPerms.promptTitle(req.agent, d.prompt.title);
+					const gen = generation;
+					const ctl = new AbortController();
+					pending.add(ctl);
+					const onAbort = () => ctl.abort();
+					signal?.addEventListener("abort", onAbort, { once: true });
+					let answer: unknown;
+					try {
+						answer = await ctx.ui.select(title, d.prompt.options, { signal: ctl.signal });
+					} finally {
+						signal?.removeEventListener("abort", onAbort);
+						pending.delete(ctl);
+					}
+					if (gen !== generation || signal?.aborted || typeof answer !== "string" || !d.prompt.options.includes(answer)) return undefined;
+					if (same && answer === logic.OPTIONS[1] && d.grant && d.grant.type === "key" && typeof d.grant.key === "string" && d.grant.key.startsWith("path:")) grants.keys.add(d.grant.key);
+					return { answer, options: d.prompt.options.slice() };
+				});
+				queue = run.catch(() => undefined);
+				return run.catch(() => undefined);
+			},
+		};
+		// The name Pi's subagent extension reads is read-only and permanent, so nothing loaded later can swap in an answer function. A reload of
+		// extensions in the same process makes a new implementation: the permanent facade always calls the latest one.
+		const IMPL = Symbol.for("pi-crust.permissions-impl");
+		(globalThis as any)[IMPL] = published;
+		if (!Object.prototype.hasOwnProperty.call(globalThis, subPerms.GLOBAL_KEY)) {
+			const facade = Object.freeze({
+				mode: () => (globalThis as any)[IMPL].mode(),
+				onModeChange: (cb: (mode: string) => void) => (globalThis as any)[IMPL].onModeChange(cb),
+				ask: (req: any, signal?: AbortSignal) => (globalThis as any)[IMPL].ask(req, signal),
+			});
+			try {
+				Object.defineProperty(globalThis, subPerms.GLOBAL_KEY, { value: facade, writable: false, configurable: false, enumerable: false });
+			} catch {
+				// not defined: the subagent extension then finds no permissions and does not start agents
+			}
+		}
+		try {
+			subPerms.cleanStale(); // leftovers of crashed runs
+		} catch {
+			// best effort
+		}
+	}
+
 	pi.on("tool_call", async (event: any, ctx: any): Promise<Block | undefined> => {
+		lastCtx = ctx;
 		const fail: Block = { block: true, reason: "The permission check failed, so the call was blocked. Ask the user to try again or to switch the permission mode." };
 		try {
 			// Calls that need no question skip the queue.

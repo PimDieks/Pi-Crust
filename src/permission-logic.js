@@ -241,8 +241,12 @@ function checkOne(rawPath, cwd, opts) {
 			if (/^[a-zA-Z]:(?![\\/])/.test(raw)) return res({}); // drive-relative: C:foo
 			raw = raw.replace(/\//g, "\\");
 		}
-		const base = P.resolve(cwd);
-		const abs = P.resolve(base, raw);
+		// A subagent works in its own folder (cwd) but "inside the project" means the project of the chat that started it (opts.projectRoot).
+		// A project root that is empty or unreadable means nothing is inside (fail closed).
+		const cwdBase = P.resolve(cwd);
+		if (opts.projectRoot !== undefined && (typeof opts.projectRoot !== "string" || opts.projectRoot === "" || opts.projectRoot.includes("\0"))) return res({});
+		const base = opts.projectRoot !== undefined ? P.resolve(opts.projectRoot) : cwdBase;
+		const abs = P.resolve(cwdBase, raw);
 		if (win && /^[\\/]{2}/.test(abs)) return res({ resolved: abs, unc: true });
 		const key = (p) => (win ? asciiLower(p) : p); // NTFS folds ASCII case only (N3)
 		const within = (child, parent) => {
@@ -574,6 +578,7 @@ function decide(args) {
 		if (toolName === SHOW_TOOL) return decideShow(args);
 		const pathOpts = { ...(args.pathOptions || {}) };
 		if (args.protect !== undefined) pathOpts.protect = args.protect;
+		if (args.projectRoot !== undefined) pathOpts.projectRoot = args.projectRoot;
 		// git's settings could not be read: nothing it might run can be ruled out (fail closed, H2).
 		const gitUnknown = !!(pathOpts.protect && pathOpts.protect.ok === false);
 		if (kind === "safe") {
@@ -641,13 +646,18 @@ function decide(args) {
 		}
 
 		if (kind === "subagent") {
-			if (mode === "plan") return block(planBlock("A subagent") + " A subagent runs as a separate Pi that does not follow the mode.");
+			// `checked`: the bundled (permission-aware) subagent extension is loaded, so every tool call of the agent follows the mode.
+			const checked = args.subagentChecked === true;
+			if (mode === "plan") return block(planBlock("A subagent") + (checked ? "" : " A subagent runs as a separate Pi that does not follow the mode."));
 			const task = input && typeof input === "object" ? (input.task ?? input.prompt ?? input.description ?? "") : "";
 			const key = "sub:" + stable(input);
-			if (hasHidden(stable(input))) return askOnce(`Allow a subagent?\n${HIDDEN_WHY}\n${task ? `Task: ${brief(task)}\n` : ""}Its own tools are not controlled by the permission mode.\n${statusText(mode)}`, "subagent");
+			const who = subagentWho(input, cwd, pathOpts);
+			const note = checked ? "Its tool calls follow this mode; questions come here." : "Its own tools are not controlled by the permission mode.";
+			const head = (task ? `Task: ${brief(task)}\n` : "") + who.lines.join("\n") + (who.lines.length ? "\n" : "");
+			if (hasHidden(stable(input))) return askOnce(`Allow a subagent?\n${HIDDEN_WHY}\n${head}${note}\n${statusText(mode)}`, "subagent");
+			if (who.outside) return askOnce(`Allow a subagent?\n${head}${note}\n${statusText(mode)}`, "subagent");
 			if (grants.keys.has(key)) return allow();
-			const head = task ? `Task: ${brief(task)}\n` : "";
-			return ask(`Allow a subagent?\n${head}Its own tools are not controlled by the permission mode.\n${statusText(mode)}`, { type: "key", key }, "subagent");
+			return ask(`Allow a subagent?\n${head}${note}\n${statusText(mode)}`, { type: "key", key }, "subagent");
 		}
 
 		// unknown tools and MCP tools: treated as commands
@@ -706,6 +716,31 @@ function decideShow(args) {
 	return block(`Showing a file in the Viewer needs the same permission as reading it. ${why} Nothing was shown. Ask the person to open it themselves.`);
 }
 
+// The agents a subagent call names, from its input (single: agent/cwd; parallel: tasks; chain: chain), with the folder each one will run in
+// (relative to the chat's folder). -> { lines, outside }. `outside`: some folder is not inside the chat's project (or cannot be judged).
+function subagentWho(input, cwd, pathOpts) {
+	const items = [];
+	if (input && typeof input === "object") {
+		if (typeof input.agent === "string") items.push({ agent: input.agent, cwd: input.cwd });
+		for (const k of ["tasks", "chain"]) if (Array.isArray(input[k])) for (const it of input[k]) if (it && typeof it === "object") items.push({ agent: it.agent, cwd: it.cwd });
+	}
+	const lines = [];
+	let outside = false;
+	items.slice(0, 6).forEach((it) => {
+		const name = String(typeof it.agent === "string" ? it.agent : "?").replace(/[^\w.-]/g, "_").slice(0, 40);
+		const raw = typeof it.cwd === "string" && it.cwd !== "" ? it.cwd : ".";
+		const w = checkPath(raw, cwd, { ...pathOpts, projectRoot: undefined });
+		if (!w.inside) outside = true;
+		lines.push(`Agent  ${name}  in  ${vis(brief(w.resolved, 200))}${w.inside ? "" : "  (OUTSIDE the project)"}`);
+	});
+	if (items.length > 6) {
+		lines.push(`... and ${items.length - 6} more`);
+		for (const it of items.slice(6)) if (!checkPath(typeof it.cwd === "string" && it.cwd !== "" ? it.cwd : ".", cwd, { ...pathOpts, projectRoot: undefined }).inside) outside = true;
+	}
+	if (!items.length) lines.push("Agent  (none named)");
+	return { lines, outside };
+}
+
 function stable(v) {
 	if (v === undefined) return "undefined";
 	if (v === null || typeof v !== "object") return JSON.stringify(v);
@@ -742,6 +777,16 @@ function pinKeys(toolName) {
 	if (String(toolName) === SHOW_TOOL) return ["target"];
 	if (kind === "safe") return [];
 	return "all";
+}
+
+// The part of a tool call's input that a decision reads (what a subagent sends to the chat, which decides again itself).
+function decisionInput(toolName, input) {
+	const keys = pinKeys(toolName);
+	if (!input || typeof input !== "object") return {};
+	if (keys === "all") return input;
+	const out = {};
+	for (const k of keys) if (typeof input[k] === "string") out[k] = input[k];
+	return out;
 }
 
 // Which shell a bash tool call really runs in, from the shellPath settings Pi would use (none, one or two; "" / null / undefined
@@ -807,5 +852,5 @@ function describeOldCopy(agentDir, home) {
 module.exports = {
 	MODE_IDS, MODE_LABELS, DEFAULT_MODE, STATUS_KEY, ENTRY_TYPE, COMMAND_NAMES, OPTIONS, READ_ONLY_NAMES, MAX_SHOWN, MAX_ASKABLE, PROTECTED_WHY, PROGRAM_WHY,
 	isMode, statusText, parseMode, restoreMode, parseLastMode, lastModeToStore, canonName,
-	createGrants, clearGrants, classify, checkPath, bashShellKind, hasHidden, deviceName, DEVICE_WHY, HIDDEN_WHY, editPathOf, editPathsOf, isReadOnlyCommand, decide, applyAnswer, vis, findOldCopy, describeOldCopy, shownExtensionsDir, pinKeys,
+	createGrants, clearGrants, classify, checkPath, bashShellKind, hasHidden, deviceName, DEVICE_WHY, HIDDEN_WHY, editPathOf, editPathsOf, isReadOnlyCommand, decide, applyAnswer, vis, findOldCopy, describeOldCopy, shownExtensionsDir, pinKeys, decisionInput,
 };

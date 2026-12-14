@@ -69,6 +69,7 @@
       "!node_modules/monaco-editor/{esm,dev,min-maps}/**",
       "!**/.github/**",
       "!**/*.md",
+      "src/pi-extension/subagent/agents/*.md",
       "!**/test/**",
       "!**/tests/**",
       "!node_modules/@anthropic-ai/claude-agent-sdk-*/**"

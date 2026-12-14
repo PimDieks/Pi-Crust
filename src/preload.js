@@ -226,6 +226,10 @@ contextBridge.exposeInMainWorld("crust", {
 		transcribe: (wav, lang) => ipcRenderer.invoke("voice:transcribe", wav, lang),
 		askMic: () => ipcRenderer.invoke("voice:askMic"),
 	},
+	subagents: {
+		state: () => ipcRenderer.invoke("subagents:state"), // { enabled, status: "off" | "bundled" | "own", args }
+		set: (on) => ipcRenderer.invoke("subagents:set", on),
+	},
 	subs: {
 		status: () => ipcRenderer.invoke("subs:status"),
 		logout: (provider) => ipcRenderer.invoke("subs:logout", provider),
