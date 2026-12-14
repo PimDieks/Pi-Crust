@@ -149,6 +149,9 @@ contextBridge.exposeInMainWorld("crust", {
 		target: () => ipcRenderer.invoke("browser:target"),
 		forceState: (opts) => ipcRenderer.invoke("browser:forceState", opts),
 		imageZoom: (mode) => ipcRenderer.invoke("browser:imageZoom", mode),
+		download: () => ipcRenderer.invoke("viewer:download"), // save a copy of the active project file (Save dialog) -> { ok, name, path } | { ok: false, cancelled } | { ok: false, message }
+		showInFolder: (p) => ipcRenderer.invoke("viewer:showInFolder", p), // only a path that was just saved
+		onDownloaded: on("viewer:downloaded"), // a page's download finished: { ok, name, path } | { ok: false, name, message }
 		onTabLeft: on("browser:tabLeft"),
 		onTarget: on("browser:target"),
 		onState: on("browser:state"),
@@ -282,6 +285,7 @@ contextBridge.exposeInMainWorld("crust", {
 		viewerReload: (op) => ipcRenderer.invoke("viewerreload:selftest", op), // selftest only
 		viewerAgent: (op) => ipcRenderer.invoke("vieweragent:selftest", op), // selftest only: the main side answers only in a selftest run
 		viewerOpen: (op) => ipcRenderer.invoke("vieweropen:selftest", op), // selftest only: the main side answers only in a selftest run
+		viewerDownload: (arg) => ipcRenderer.invoke("viewerdl:selftest", arg), // selftest only
 		viewerFiles: () => ipcRenderer.invoke("viewerfiles:selftest"), // selftest only: the main side answers only in a selftest run
 	},
 });

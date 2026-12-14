@@ -15,10 +15,10 @@ const MAX_SENT = 2000;
 
 const DESCRIPTION =
 	"Show something in the person's Viewer panel: a file of the open project, or a page on localhost. It opens in a new tab in the background " +
-	"and does not take their focus (they see a badge on the Viewer tab). Use it to point at a page, image, SVG or PDF you made or mean. " +
+	"and does not take their focus (they see a badge on the Viewer tab). Use it to point at a page, image, SVG, PDF or video (mp4, webm, mov) you made or mean. " +
 	"target is a file path relative to the project root (or absolute, inside the project), or a localhost address (http or https on localhost, " +
 	"127.0.0.1 or [::1], any port). Nothing else is shown: no other host, no file outside the project, no file or folder starting with a dot, " +
-	"and only web pages (HTML), images and PDFs. At 8 open pages it is refused. The result says what happened or why it was refused.";
+	"and only web pages (HTML), images, PDFs and videos. At 8 open pages it is refused. The result says what happened or why it was refused.";
 
 function createTool() {
 	return {

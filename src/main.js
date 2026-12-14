@@ -783,8 +783,12 @@ const viewerTabs = require("./viewer-tabs-main").create({
 	breakMode: SELFTEST ? process.env.PI_CRUST_SELFTEST_VIEWER_BREAK || "" : "",
 	selftest: SELFTEST,
 	store: viewerStore,
+	onDownload: (e, item, wc) => viewerDownloads.onPageDownload(e, item, wc),
 });
 viewerTabs.register(ipcMain);
+// The Download button and the Save dialog for downloads a Viewer page starts (the project sessions get the same handler below).
+const viewerDownloads = require("./viewer-download-main").create({ app, dialog, shell, getWin: () => win, send: (ch, p) => send(ch, p), getRoot: () => (SELFTEST && projectRootOverride) || REPO, viewerTabs, selftest: SELFTEST });
+viewerDownloads.register(ipcMain);
 // Opening a project file in the Viewer: address-bar suggestions, and the one door for the tree menu, the Editor button and a dropped file.
 require("./viewer-open-main").register({
 	ipcMain,
@@ -1700,7 +1704,8 @@ app.whenReady().then(() => {
 	}
 	app.setName("Pi Crust");
 	// pi-project:// on its own session only (never persist:devbrowser): the handler, the request guard, no permissions, no downloads, no popups.
-	projectProtocol.register({ session: electronSession, app, getRoot: () => (SELFTEST && projectRootOverride) || REPO, selftest: SELFTEST, breakMode: process.env.PI_CRUST_SELFTEST_VIEWER_BREAK || "", onRequest: (d) => viewerTabs.requestSeen(d) });
+	projectProtocol.register({ session: electronSession, app, getRoot: () => (SELFTEST && projectRootOverride) || REPO, selftest: SELFTEST, breakMode: process.env.PI_CRUST_SELFTEST_VIEWER_BREAK || "", onRequest: (d) => viewerTabs.requestSeen(d), onDownload: (e, item, wc) => viewerDownloads.onPageDownload(e, item, wc) });
+	if (SELFTEST) require("./viewer-download-selftest-main").register({ ipcMain, viewerDownloads, setRoot: (r) => (projectRootOverride = r), viewerTabs });
 	if (SELFTEST) require("./viewer-tabs-selftest-main").register({ ipcMain, viewerTabs, session: electronSession, setRoot: (r) => (projectRootOverride = r), ctxView: () => ctx.browserView, getWin: () => win, devUrl: DEV_URL, userData: () => app.getPath("userData") });
 	if (SELFTEST) require("./figma-pick-selftest-main").register({ ipcMain, viewerTabs, session: electronSession });
 	if (SELFTEST) require("./viewer-reload-selftest-main").register({ ipcMain, viewerTabs, setRoot: (r) => (projectRootOverride = r), getWin: () => win, breakMode: process.env.PI_CRUST_SELFTEST_VIEWER_BREAK || "" });

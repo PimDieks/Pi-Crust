@@ -8,6 +8,7 @@
 const fs = require("node:fs");
 const { Readable } = require("node:stream");
 const pf = require("./project-files");
+const { parseRange } = require("./viewer-download-logic");
 
 const SCHEME = "pi-project";
 const PARTITION_PREFIX = "persist:viewer-project-";
@@ -125,11 +126,10 @@ function serve(request, root, files = pf, hostCheck = true) {
 			if (head || size === 0) { close(); return null; }
 			return Readable.toWeb(fs.createReadStream(null, { fd: r.fd, start, end, autoClose: true }));
 		};
-		const m = /^bytes=(\d*)-(\d*)$/.exec(request.headers.get("range") || "");
-		if (m && (m[1] !== "" || m[2] !== "")) {
-			const start = m[1] === "" ? Math.max(0, size - +m[2]) : +m[1];
-			const end = m[1] === "" || m[2] === "" ? size - 1 : Math.min(+m[2], size - 1);
-			if (start > end || start >= size) { close(); return errorPage(416, method, { "Content-Range": `bytes */${size}` }); }
+		const range = parseRange(request.headers.get("range"), size);
+		if (range === "invalid") { close(); return errorPage(416, method, { "Content-Range": `bytes */${size}` }); }
+		if (range) {
+			const { start, end } = range;
 			headers["Content-Range"] = `bytes ${start}-${end}/${size}`;
 			headers["Content-Length"] = String(end - start + 1);
 			return new Response(body(start, end), { status: 206, headers });
@@ -143,12 +143,12 @@ function serve(request, root, files = pf, hostCheck = true) {
 }
 
 // --- the sessions -------------------------------------------------------------------------------------------------------------
-// opts: { session, app, getRoot, selftest, breakMode, onRequest(details) }. `onRequest` hears every request the guard let through
+// opts: { session, app, getRoot, selftest, breakMode, onRequest(details), onDownload(event, item, wc) }. `onRequest` hears every request the guard let through
 // (details.webContentsId says which page asked; the Viewer's live reload uses it to know which files a page loaded). `breakMode` ("guard" | "host") only counts when `selftest` is true: the
 // deliberate breaks of the selftest step `viewer-files` (the step must then fail).
 // Returns the registry; `ensure(root)` sets up the project's session on first use and returns it. Nothing is put on any other session.
 let current = null;
-function register({ session, app, getRoot, selftest = false, breakMode = "", onRequest = null }) {
+function register({ session, app, getRoot, selftest = false, breakMode = "", onRequest = null, onDownload = null }) {
 	const brk = selftest ? breakMode : "";
 	const sessions = new Map(); // host label -> session
 	const known = new Set();
@@ -183,7 +183,8 @@ function register({ session, app, getRoot, selftest = false, breakMode = "", onR
 		ses.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
 		ses.setPermissionCheckHandler(() => false);
 		ses.setDevicePermissionHandler(() => false);
-		ses.on("will-download", (e) => e.preventDefault());
+		// A download a project page starts: only through the app's Save dialog (onDownload), else blocked.
+		ses.on("will-download", (e, item, wc) => (onDownload ? onDownload(e, item, wc) : e.preventDefault()));
 		return ses;
 	}
 	if (app) app.on("web-contents-created", (_e, wc) => { if (known.has(wc.session)) harden(wc); });

@@ -1,4 +1,4 @@
-// What a Viewer tab can do, by the kind of its page: "page" (a web page or a project HTML file), "image" (SVG too) or "pdf". The table is the
+// What a Viewer tab can do, by the kind of its page: "page" (a web page or a project HTML file), "image" (SVG too), "pdf" or "video". The table is the
 // second one in section B of the Viewer tabs spec. Used by the main process (the tools refuse) and by the renderer (the controls are disabled
 // with the reason). Back, forward, reload, DevTools and "open in system browser" are not features here: they always work.
 "use strict";
@@ -7,8 +7,8 @@
 	// viewports, shots (the before/after card of a turn).
 	const PAGE_ONLY = new Set(["pick", "tweak", "state", "scheme", "shots"]);
 	const NEEDS_PAGE_OR_IMAGE = new Set(["annotate", "capture", "viewports"]);
-	const norm = (k) => (k === "image" || k === "pdf" ? k : "page");
-	const what = (k) => (k === "pdf" ? "a PDF" : "an image");
+	const norm = (k) => (k === "image" || k === "pdf" || k === "video" ? k : "page");
+	const what = (k) => (k === "pdf" ? "a PDF" : k === "video" ? "a video" : "an image");
 	// A tab whose page did not load, whose file is gone, or that was remembered and not loaded yet still holds the old page (or none) in its
 	// hidden view: the tools that act on the page have nothing to work on. "" | "load" | "missing" | "unloaded", from the tab's error.
 	const NEEDS_LOADED_PAGE = new Set(["pick", "tweak", "state", "annotate", "capture", "viewports"]);
@@ -34,12 +34,13 @@
 		if (NEEDS_PAGE_OR_IMAGE.has(feature)) return `Needs a web page or an image. This tab shows ${what(k)}.`;
 		return `Needs a web page. This tab shows ${what(k)}.`;
 	}
-	// The kind of a project file by its name: "page", "image", "pdf" or "other" (not shown). Mirrors project-files.js kindOf (a test pins it).
+	// The kind of a project file by its name: "page", "image", "pdf", "video" or "other" (not shown). Mirrors project-files.js kindOf (a test pins it).
 	const IMAGE_EXT = new Set(["svg", "png", "jpg", "jpeg", "gif", "webp", "avif", "ico", "bmp"]);
+	const VIDEO_EXT = new Set(["mp4", "m4v", "mov", "webm"]);
 	function fileKind(name) {
 		const m = /\.([^./\\]+)$/.exec(String(name || ""));
 		const e = m ? m[1].toLowerCase() : "";
-		return e === "html" ? "page" : IMAGE_EXT.has(e) ? "image" : e === "pdf" ? "pdf" : "other";
+		return e === "html" ? "page" : IMAGE_EXT.has(e) ? "image" : e === "pdf" ? "pdf" : VIDEO_EXT.has(e) ? "video" : "other";
 	}
 	// A project path the Viewer may be asked to show: a shown kind, and no segment that starts with a dot or is node_modules.
 	const viewable = (p) => fileKind(p) !== "other" && !String(p).split(/[\\/]/).some((s) => s.startsWith(".") || s.toLowerCase() === "node_modules");

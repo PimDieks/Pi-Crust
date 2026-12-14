@@ -26,8 +26,9 @@
 		page: '<path d="M4 1.5h5l3 3v10H4z"/><path d="M9 1.5v3h3"/>',
 		image: '<rect x="2" y="3" width="12" height="10" rx="1.5"/><circle cx="5.75" cy="6.5" r="1"/><path d="M2.5 12l3.5-3.5 2.5 2.5 2-2 3 3"/>',
 		pdf: '<path d="M4 1.5h5l3 3v10H4z"/><path d="M9 1.5v3h3"/><path d="M6 11h4"/><path d="M6 8.5h2"/>',
+		video: '<rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M6.75 6l3 2-3 2z"/>',
 	};
-	const KIND_NAME = { page: "page", image: "image", pdf: "PDF" };
+	const KIND_NAME = { page: "page", image: "image", pdf: "PDF", video: "video" };
 	const svg = (inner) => `<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">${inner}</svg>`;
 
 	const isProject = (t) => typeof t.session === "string" && t.session.startsWith("project:");

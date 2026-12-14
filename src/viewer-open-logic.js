@@ -15,7 +15,7 @@ const R = {
 	outside: "Only files inside this project can be shown here.",
 	folder: "Folders can't be shown here. Choose a file.",
 	dot: "Files and folders that start with a dot are never shown here.",
-	kind: "Only web pages (HTML), images and PDFs can be shown here.",
+	kind: "Only web pages (HTML), images, PDFs and videos can be shown here.",
 	missing: "No such file in this project.",
 	scheme: "Only web addresses (http, https) and files in this project can be shown here.",
 	unknown: "That is not a web address or a file in this project.",
@@ -26,7 +26,7 @@ const R = {
 const MAX_SUGGESTIONS = 8;
 
 const refuse = (reason) => ({ refuse: reason });
-const SHOWN = new Set(["page", "image", "pdf"]);
+const SHOWN = new Set(["page", "image", "pdf", "video"]);
 // A project path's segments start with a dot (a dot file or a dot folder).
 const hasDotSegment = (segs) => segs.some((s) => s.startsWith("."));
 const urlOf = (segs) => "/" + segs.map(encodeURIComponent).join("/");

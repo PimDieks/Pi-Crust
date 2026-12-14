@@ -133,6 +133,8 @@ function create(deps) {
 		const allowed = new Set(["clipboard-sanitized-write", "fullscreen"]);
 		session.setPermissionRequestHandler((wc, permission, callback, details) => callback(allowed.has(permission) && deps.isLocal(details?.requestingUrl || wc.getURL())));
 		session.setPermissionCheckHandler((_wc, permission, origin) => allowed.has(permission) && deps.isLocal(origin));
+		// A download a web page starts goes through the app's Save dialog (viewer-download-main.js); without a handler Electron would save it by itself.
+		if (typeof session.on === "function") session.on("will-download", (e, item, wc) => (deps.onDownload ? deps.onDownload(e, item, wc) : e.preventDefault()));
 	}
 
 	function buildView(tab) {
@@ -876,6 +878,7 @@ function create(deps) {
 		onEnter: (fn) => enterFns.push(fn),
 		activeInfo,
 		externalTarget,
+		ownsWc: (wc) => [...views.values()].some((v) => v.webContents === wc),
 		lastExternal: () => lastExternal,
 		captureTarget,
 		setImageZoom,
