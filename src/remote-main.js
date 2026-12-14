@@ -263,8 +263,10 @@ function register(ctx) {
 		// Remote is off: no phones, no sharing to judge. Keep the hub's state (it is what a later start shows); skip the rest per record.
 		// Chats closed meanwhile are dropped from the hub by the sync() in startImpl.
 		if (!running) {
+			// Pi-only still holds here: a chat of another agent (or one already closed) never reaches the hub.
+			const open = channel === "pi:record" ? openChats() : sync(); // rare lifecycle events: drop closed chats so the hub doesn't keep them
+			if (typeof p?.chatId !== "string" || !open.some((c) => c.id === p.chatId)) return;
 			hub.apply(channel, p);
-			if (channel !== "pi:record") sync(); // rare lifecycle events: drop closed chats so the hub doesn't keep them
 			return;
 		}
 		const open = sync();
