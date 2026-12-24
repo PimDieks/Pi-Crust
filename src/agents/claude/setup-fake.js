@@ -56,7 +56,7 @@ function createFakes() {
 		async status() {
 			return state;
 		},
-		info: () => ({ version: "0.3.327", downloadBytes: TOTAL, installedBytes: 379537120 }),
+		info: () => ({ version: "0.3.358", downloadBytes: TOTAL, installedBytes: 379537120 }),
 		onChange(fn) {
 			listeners.add(fn);
 			return () => listeners.delete(fn);
@@ -66,7 +66,7 @@ function createFakes() {
 			if (state.state === "downloading") return { ok: false, error: "A download is already running." };
 			if (state.state === "failed") state = { state: "missing" };
 			pending = { token: Math.random().toString(16).slice(2) + Date.now().toString(16) };
-			return { ok: true, token: pending.token, text: "Pi Crust will download the Claude engine (test stand-in).", version: "0.3.327", host: "registry.npmjs.org", downloadBytes: TOTAL, installedBytes: 379537120 };
+			return { ok: true, token: pending.token, text: "Pi Crust will download the Claude engine (test stand-in).", version: "0.3.358", host: "registry.npmjs.org", downloadBytes: TOTAL, installedBytes: 379537120 };
 		},
 		async download(o = {}) {
 			const p = pending;
@@ -77,8 +77,8 @@ function createFakes() {
 			const outcome = await new Promise((res) => (abort = res)); // the test says how it ends (or Cancel does)
 			abort = null;
 			if (outcome.kind === "ok") {
-				set({ state: "ready", path: "C:\\fake\\claude.exe", version: "0.3.327" });
-				return { ok: true, path: "C:\\fake\\claude.exe", version: "0.3.327" };
+				set({ state: "ready", path: "C:\\fake\\claude.exe", version: "0.3.358" });
+				return { ok: true, path: "C:\\fake\\claude.exe", version: "0.3.358" };
 			}
 			if (outcome.kind === "cancel") {
 				set({ state: "missing" });
@@ -106,7 +106,7 @@ function createFakes() {
 		}
 		if (cmd.engine === "finish" && abort) abort({ kind: "ok" });
 		if (cmd.engine === "fail" && abort) abort({ kind: "fail", reason: "Not enough free disk space: 650 MB needed, 120 MB free." });
-		if (cmd.engine === "ready") set({ state: "ready", path: "C:\\fake\\claude.exe", version: "0.3.327" });
+		if (cmd.engine === "ready") set({ state: "ready", path: "C:\\fake\\claude.exe", version: "0.3.358" });
 		if (cmd.engine === "reset") {
 			if (abort) abort({ kind: "cancel" });
 			set({ state: "missing" });
